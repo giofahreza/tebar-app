@@ -9,7 +9,7 @@ enum class MessageKey {
     RequestFailed, Offline, KeyInvalid, PlanRequired, ReadOnlyKey, Suspended, RateLimited,
     CredentialsStoreFailed, PostSent, PostUpdated, PostCanceled, RetryStarted, CacheCleared,
     ReplySent, ReplyDelivered, ReplyNotDelivered, ReplyUnknown, PhotoTooLarge, ActionSaved,
-    PlanFeature, ReplyQueued, Uploaded, Deleted, MessageSent,
+    PlanFeature, ReplyQueued, Uploaded, Deleted, MessageSent, SignInFailed,
 }
 
 sealed interface UiMessage {

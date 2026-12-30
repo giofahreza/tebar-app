@@ -4,7 +4,7 @@ Android app for the Tebar REST API. Design: `../docs/tebar-mobile-design.md`.
 
 It covers posting, the calendar, comments, direct messages, the media library, ideas, automations, short links, statistics and optional background notifications. Section 13 of the design says what is unverified.
 
-Sign in by pasting a Tebar API key in the app. No key is read from the build or the environment.
+Sign in by pasting a Tebar API key in the app, or through the browser with "Sign in with Tebar" (not yet tried against Tebar). No key is read from the build or the environment.
 
 ```sh
 export JAVA_HOME=/usr/lib/jvm/java-17-openjdk   # the build was verified with JDK 17

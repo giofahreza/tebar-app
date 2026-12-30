@@ -14,6 +14,8 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.content.ByteArrayContent
 import io.ktor.http.content.TextContent
 import io.ktor.http.encodeURLPathPart
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -34,11 +36,18 @@ class ApiException(
 
 internal val tebarJson = Json { ignoreUnknownKeys = true; explicitNulls = false }
 
+/**
+ * [credential] is an API key or stored OAuth tokens. [credentials] is where renewed tokens
+ * are kept; without it an expired token is not renewed.
+ */
 class TebarApi(
-    private val apiKey: String,
+    private val credential: String,
     private val baseUrl: String,
     engine: HttpClientEngine,
+    private val credentials: SecureCredentialStore? = null,
 ) {
+    private var bearer = OAuthTokens.decode(credential)?.access ?: credential
+
     private val client = HttpClient(engine) {
         expectSuccess = false
         // Never forward the key to another host.
@@ -156,14 +165,18 @@ class TebarApi(
         bytesType: ContentType? = null,
         headers: Map<String, String> = emptyMap(),
     ): Response {
-        val response = client.request(baseUrl + path) {
+        suspend fun attempt(token: String) = client.request(baseUrl + path) {
             this.method = method
-            header(HttpHeaders.Authorization, "Bearer $apiKey")
+            header(HttpHeaders.Authorization, "Bearer $token")
             headers.forEach { (name, value) -> header(name, value) }
             query.forEach { (name, value) -> if (value != null) parameter(name, value) }
             if (json != null) setBody(TextContent(json, ContentType.Application.Json))
             if (bytes != null) setBody(ByteArrayContent(bytes, bytesType))
         }
+        val used = bearer
+        var response = attempt(used)
+        // A 401 means nothing was done, so sending once more cannot repeat a write.
+        if (response.status.value == 401) renew(used)?.let { response = attempt(it) }
         val body = response.bodyAsText()
         val status = response.status.value
         if (status !in 200..299) {
@@ -176,6 +189,28 @@ class TebarApi(
             )
         }
         return Response(status, body)
+    }
+
+    /** A newer access token, or null if there is none to be had. */
+    private suspend fun renew(used: String): String? {
+        val store = credentials ?: return null
+        if (OAuthTokens.decode(credential) == null) return null
+        // Refresh tokens may work only once, so the app and the background check take turns.
+        return renewal.withLock {
+            val stored = store.read()
+            val tokens = OAuthTokens.decode(stored)
+            if (tokens == null || !isSameSignIn(credential, stored)) return@withLock null
+            val next = if (tokens.access != used) {
+                tokens
+            } else {
+                val renewed = OAuthClient(client, baseUrl).refresh(tokens) ?: return@withLock null
+                // Signed out meanwhile: do not bring the sign-in back.
+                if (store.read() != stored || !store.write(renewed.encode())) return@withLock null
+                renewed
+            }
+            bearer = next.access
+            next.access
+        }
     }
 
     internal inline fun <reified T> decode(response: Response): T = tebarJson.decodeFromString(response.body)
@@ -191,5 +226,6 @@ class TebarApi(
 
     companion object {
         const val RANGE_LIMIT = 500
+        private val renewal = Mutex()
     }
 }

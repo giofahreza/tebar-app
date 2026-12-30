@@ -19,6 +19,8 @@ import kotlinx.coroutines.runBlocking
 import us.qif.contentai.tebar.data.BackgroundCheck
 import us.qif.contentai.tebar.data.BackgroundNews
 import us.qif.contentai.tebar.data.TebarApi
+import us.qif.contentai.tebar.data.isSameSignIn
+import us.qif.contentai.tebar.data.isSignInCredential
 import us.qif.contentai.tebar.ui.BackgroundControl
 
 private const val WORK = "background-check"
@@ -52,12 +54,13 @@ class AndroidBackgroundControl(private val app: TebarApplication) : BackgroundCo
 class BackgroundCheckWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
         val app = applicationContext as TebarApplication
-        val key = app.credentials.read() ?: return Result.success()
-        val api = TebarApi(key, BuildConfig.API_BASE_URL, OkHttp.create())
+        val key = app.credentials.read()
+        if (key == null || !isSignInCredential(key)) return Result.success()
+        val api = TebarApi(key, BuildConfig.API_BASE_URL, OkHttp.create(), app.credentials)
         return try {
             val news = BackgroundCheck(api, app.store).run()
             // Signed out while the check ran: show nothing from that account.
-            if (app.credentials.read() == key) notify(app, news)
+            if (isSameSignIn(key, app.credentials.read())) notify(app, news)
             Result.success()
         } catch (error: CancellationException) {
             throw error

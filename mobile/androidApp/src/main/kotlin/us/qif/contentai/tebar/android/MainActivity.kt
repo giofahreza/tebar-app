@@ -13,9 +13,17 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val app = application as TebarApplication
         val graph = app.graph
+        // Not again after rotation: the link has been handled by then.
+        if (savedInstanceState == null) intent?.dataString?.let(graph::completeOAuth)
         setContent {
             TebarApp(graph = graph, openUrl = ::openWebPage, background = app.background)
         }
+    }
+
+    /** The browser returns here after a sign-in. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.dataString?.let((application as TebarApplication).graph::completeOAuth)
     }
 
     /** Links come from the server, so only web pages are opened. */

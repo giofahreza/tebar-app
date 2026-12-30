@@ -92,7 +92,7 @@ fun TebarApp(graph: AppGraph, openUrl: (String) -> Unit, background: BackgroundC
                 background = background,
             )
             session.restoring -> Surface(modifier = Modifier.fillMaxSize()) {}
-            else -> ConnectionScreen(session, graph::connect)
+            else -> ConnectionScreen(session, graph::connect) { write -> graph.startOAuth(write, openUrl) }
         }
     }
 }

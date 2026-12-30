@@ -73,6 +73,7 @@ internal fun UiMessage.asText(): String = when (this) {
             MessageKey.RequestFailed -> Res.string.msg_request_failed
             MessageKey.Offline -> Res.string.msg_offline
             MessageKey.KeyInvalid -> Res.string.msg_key_invalid
+            MessageKey.SignInFailed -> Res.string.msg_sign_in_failed
             MessageKey.PlanRequired -> Res.string.msg_plan_required
             MessageKey.ReadOnlyKey -> Res.string.msg_read_only
             MessageKey.Suspended -> Res.string.msg_suspended

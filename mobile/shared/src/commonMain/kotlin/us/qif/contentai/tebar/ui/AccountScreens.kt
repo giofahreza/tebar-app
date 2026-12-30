@@ -1,5 +1,11 @@
 package us.qif.contentai.tebar.ui
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,7 +48,8 @@ import us.qif.contentai.tebar.state.ContentStateHolder
 import us.qif.contentai.tebar.state.SessionState
 
 @Composable
-internal fun ConnectionScreen(state: SessionState, onConnect: (String) -> Unit) {
+internal fun ConnectionScreen(state: SessionState, onConnect: (String) -> Unit, onSignIn: (Boolean) -> Unit) {
+    var allowWrite by rememberSaveable { mutableStateOf(true) }
     // Deliberately not saved across process death: it is a secret.
     var key by remember { mutableStateOf("") }
     Surface(modifier = Modifier.fillMaxSize()) {
@@ -79,6 +86,23 @@ internal fun ConnectionScreen(state: SessionState, onConnect: (String) -> Unit) 
                     ) {
                         Text(stringResource(if (state.connecting) Res.string.connecting else Res.string.connect))
                     }
+                    HorizontalDivider()
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .toggleable(value = allowWrite, role = Role.Checkbox, onValueChange = { allowWrite = it }),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = allowWrite, onCheckedChange = null)
+                        Text(stringResource(Res.string.sign_in_allow_write), modifier = Modifier.padding(start = 8.dp))
+                    }
+                    OutlinedButton(
+                        onClick = { onSignIn(allowWrite) },
+                        enabled = !state.connecting,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(stringResource(Res.string.sign_in_tebar))
+                    }
+                    Text(stringResource(Res.string.sign_in_hint), style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
