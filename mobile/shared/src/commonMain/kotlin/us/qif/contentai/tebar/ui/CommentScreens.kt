@@ -17,7 +17,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Refresh
@@ -26,6 +28,8 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -33,6 +37,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,12 +51,46 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import us.qif.contentai.tebar.model.Comment
+import us.qif.contentai.tebar.model.PickedMedia
 import us.qif.contentai.tebar.model.ReplyStatus
 import us.qif.contentai.tebar.resources.*
 import us.qif.contentai.tebar.state.ContentStateHolder
+import us.qif.contentai.tebar.state.ExtrasStateHolder
 
 @Composable
-internal fun CommentsScreen(content: ContentStateHolder, onComment: (String) -> Unit, refreshTick: Int) {
+internal fun CommentsScreen(
+    content: ContentStateHolder,
+    extras: ExtrasStateHolder,
+    onComment: (String) -> Unit,
+    onConversation: (String) -> Unit,
+    refreshTick: Int,
+) {
+    var messages by rememberSaveable { mutableStateOf(false) }
+    val accountList by content.accounts.collectAsState()
+    val sections: @Composable () -> Unit = {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(!messages, { messages = false }, { Text(stringResource(Res.string.comments)) })
+            FilterChip(messages, { messages = true }, { Text(stringResource(Res.string.messages)) })
+        }
+    }
+    // Ticks already handled by either side are not replayed after switching.
+    val handledTick = remember { mutableStateOf(refreshTick) }
+    if (messages) {
+        SideEffect { handledTick.value = refreshTick }
+        ConversationList(extras, accountList, onConversation, refreshTick, sections)
+    } else {
+        CommentList(content, onComment, refreshTick, handledTick, sections)
+    }
+}
+
+@Composable
+private fun CommentList(
+    content: ContentStateHolder,
+    onComment: (String) -> Unit,
+    refreshTick: Int,
+    lastTick: MutableState<Int>,
+    sections: @Composable () -> Unit,
+) {
     val comments by content.comments.collectAsState()
     val accounts by content.accounts.collectAsState()
     val busy by content.busy.collectAsState()
@@ -61,7 +101,6 @@ internal fun CommentsScreen(content: ContentStateHolder, onComment: (String) -> 
     val updatedAt by remember { content.lastSync("comments") }.collectAsState(null)
 
     LaunchedEffect(content, done) { if (done) content.loadDoneComments() else content.refreshComments() }
-    val lastTick = remember { mutableStateOf(refreshTick) }
     LaunchedEffect(refreshTick) {
         if (refreshTick != lastTick.value) {
             lastTick.value = refreshTick
@@ -79,6 +118,7 @@ internal fun CommentsScreen(content: ContentStateHolder, onComment: (String) -> 
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        item { sections() }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(!done, { done = false }, { Text(stringResource(Res.string.filter_needs_reply)) })
@@ -153,12 +193,19 @@ private fun CommentCard(comment: Comment, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun CommentDetailScreen(content: ContentStateHolder, commentId: String, onOpenUrl: (String) -> Unit) {
+internal fun CommentDetailScreen(
+    content: ContentStateHolder,
+    extras: ExtrasStateHolder,
+    commentId: String,
+    onOpenUrl: (String) -> Unit,
+) {
     val comments by content.comments.collectAsState()
     val canWrite by content.canWrite.collectAsState()
     val busy by content.busy.collectAsState()
     val errors by content.errors.collectAsState()
     var reply by rememberSaveable(commentId) { mutableStateOf("") }
+    var attached by remember(commentId) { mutableStateOf(emptyList<PickedMedia>()) }
+    val pick = rememberMediaPicker { attached = (attached + it).take(20) }
 
     LaunchedEffect(content, commentId) { content.recheckComment(commentId) }
 
@@ -220,10 +267,34 @@ internal fun CommentDetailScreen(content: ContentStateHolder, commentId: String,
             minLines = 2,
             enabled = !working,
         )
+        // Only Threads takes photos and videos in a reply.
+        if (comment.platform == "threads") {
+            IconTextButton(stringResource(Res.string.add_media), Icons.Filled.AddPhotoAlternate, pick, enabled = !working)
+            attached.forEach { media ->
+                InputChip(
+                    selected = false,
+                    onClick = { attached = attached - media },
+                    enabled = !working,
+                    label = { Text(media.name) },
+                    trailingIcon = {
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(Res.string.remove_media, media.name))
+                    },
+                )
+            }
+        }
         ActionButton(
             stringResource(Res.string.send_reply),
-            !working && reply.isNotBlank(),
-            { content.reply(commentId, reply) { reply = "" } },
+            !working && (reply.isNotBlank() || attached.isNotEmpty()),
+            {
+                if (attached.isEmpty()) {
+                    content.reply(commentId, reply) { reply = "" }
+                } else {
+                    extras.replyWithMedia(commentId, reply, attached) {
+                        reply = ""
+                        attached = emptyList()
+                    }
+                }
+            },
             Icons.AutoMirrored.Filled.Send,
             loading = working,
         )

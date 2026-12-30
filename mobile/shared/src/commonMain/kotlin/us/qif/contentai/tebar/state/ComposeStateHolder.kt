@@ -86,6 +86,11 @@ class ComposeStateHolder(
         draft.copy(media = draft.media + items.map { DraftMedia(it.path, it.name, it.mimeType, it.size) })
     }
 
+    /** Replaces the unsent post with one built from an idea or a library file. */
+    fun startFrom(content: String, media: List<DraftMedia>, ideaId: String? = null) = edit { _ ->
+        ComposeDraft(content = content, media = media, ideaId = ideaId)
+    }
+
     fun removeMedia(path: String) = edit { draft -> draft.copy(media = draft.media.filterNot { it.path == path }) }
 
     fun loadPlatformOptions(target: TargetDraft) {
@@ -119,7 +124,7 @@ class ComposeStateHolder(
     fun send(onSent: () -> Unit) {
         val draft = state.value.draft
         val problems = draft.problems(Clock.System.now()).toMutableList()
-        if (draft.targets.any { it.platform == "tiktok" && it.tiktokPrivacy.isBlank() && draft.needsTiktokPrivacy(state.value.tiktok[it.accountId]?.publicOnly == true) }) {
+        if (draft.targets.any { it.platform == "tiktok" && it.tiktokPrivacy.isBlank() && it.extra["post_mode"] != "draft" && draft.needsTiktokPrivacy(state.value.tiktok[it.accountId]?.publicOnly == true) }) {
             problems += DraftProblem.TiktokPrivacy
         }
         mutableState.update { it.copy(problems = problems) }

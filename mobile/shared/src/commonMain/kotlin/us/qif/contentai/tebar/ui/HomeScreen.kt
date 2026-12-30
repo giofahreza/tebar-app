@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
@@ -46,7 +47,12 @@ import us.qif.contentai.tebar.resources.*
 import us.qif.contentai.tebar.state.ContentStateHolder
 
 @Composable
-internal fun HomeScreen(content: ContentStateHolder, onPost: (String) -> Unit, onCalendar: () -> Unit) {
+internal fun HomeScreen(
+    content: ContentStateHolder,
+    onPost: (String) -> Unit,
+    onStatistics: () -> Unit,
+    onCalendar: () -> Unit,
+) {
     val posts by content.posts.collectAsState()
     val accounts by content.accounts.collectAsState()
     val scheduled by content.scheduledCount.collectAsState()
@@ -102,6 +108,7 @@ internal fun HomeScreen(content: ContentStateHolder, onPost: (String) -> Unit, o
                 total = statuses.size,
             )
         }
+        item { IconTextButton(stringResource(Res.string.statistics), Icons.Filled.BarChart, onStatistics) }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(

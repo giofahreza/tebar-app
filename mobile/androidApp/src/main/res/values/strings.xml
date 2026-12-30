@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_activity">Comments and posts</string>
+    <plurals name="new_comments">
+        <item quantity="one">%d new comment needs a reply</item>
+        <item quantity="other">%d new comments need a reply</item>
+    </plurals>
+    <plurals name="failed_posts">
+        <item quantity="one">%d post failed to publish</item>
+        <item quantity="other">%d posts failed to publish</item>
+    </plurals>
+</resources>

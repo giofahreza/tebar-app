@@ -14,8 +14,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -24,6 +27,9 @@ import kotlinx.serialization.json.putJsonObject
 import us.qif.contentai.tebar.model.Account
 import us.qif.contentai.tebar.model.Comment
 import us.qif.contentai.tebar.model.ComposeDraft
+import us.qif.contentai.tebar.model.OptionType
+import us.qif.contentai.tebar.model.optionSpecs
+import us.qif.contentai.tebar.model.splitList
 import us.qif.contentai.tebar.model.Post
 import us.qif.contentai.tebar.model.PostStatus
 import us.qif.contentai.tebar.model.SendMode
@@ -41,6 +47,7 @@ data class PostEdit(
 
 private const val PHOTO_LIMIT_BYTES = 8L * 1024 * 1024
 private const val MAX_PAGES = 20
+internal const val KIND_INSIGHTS = "insights"
 private val YOUTUBE_RETENTION = 30.days
 
 /**
@@ -96,6 +103,10 @@ class TebarRepository(
     suspend fun startSession(me: MeDto) {
         val owner = store.getMeta(META_OWNER)
         if (owner != null && owner != me.user.id) wipe()
+        if (store.getMeta(META_OWNER) == null) {
+            // A check still running at sign-out may have written its baseline afterwards.
+            BACKGROUND_KEYS.forEach { store.setMeta(it, null) }
+        }
         store.setMeta(META_OWNER, me.user.id)
         store.setMeta(META_SCOPES, me.auth.scopes.joinToString(","))
         store.setMeta(META_USER, me.user.name?.takeIf(String::isNotBlank) ?: me.user.email)
@@ -125,6 +136,11 @@ class TebarRepository(
             row.fetchedAt < cutoff && row.toDto().targets.any { it.platform == "youtube" }
         }
         removePosts(oldPosts)
+        // Statistics can hold YouTube numbers and titles.
+        store.deleteItems(
+            KIND_INSIGHTS,
+            store.itemSnapshot(KIND_INSIGHTS).filter { it.fetchedAt < cutoff }.map(ItemRow::id),
+        )
         store.deleteComments(
             store.commentSnapshot()
                 .filter { it.fetchedAt < cutoff && it.toDto().account.platform == "youtube" }
@@ -146,8 +162,12 @@ class TebarRepository(
 
     private suspend fun forgetAccounts(removed: Set<String>) {
         store.deleteComments(store.commentSnapshot().filter { it.accountId in removed }.map(CommentRow::id))
+        // The summary mixes all accounts, so it is fetched again rather than edited.
+        store.deleteItems(KIND_INSIGHTS, store.itemSnapshot(KIND_INSIGHTS).map(ItemRow::id))
         val affected = store.postSnapshot().map { it to it.toDto() }
             .filter { (_, dto) -> dto.targets.any { it.accountId in removed } }
+        store.allItems().filter { it.accountId in removed }.groupBy(ItemRow::kind)
+            .forEach { (kind, rows) -> store.deleteItems(kind, rows.map(ItemRow::id)) }
         removePosts(affected.filter { (_, dto) -> dto.targets.all { it.accountId in removed } }.map { it.first })
         store.upsertPosts(
             affected.filter { (_, dto) -> dto.targets.any { it.accountId !in removed } }.map { (row, dto) ->
@@ -324,12 +344,12 @@ class TebarRepository(
     @OptIn(ExperimentalUuidApi::class)
     private fun newKey(): String = Uuid.random().toString()
 
-    private suspend fun upload(path: String, name: String, mimeType: String, size: Long): String {
+    internal suspend fun upload(path: String, name: String, mimeType: String, size: Long, keep: Boolean = false): String {
         if (!mimeType.startsWith("video/")) {
             require(size <= PHOTO_LIMIT_BYTES) { "Photo is larger than 8 MB" }
-            return api.uploadPhoto(name, mimeType, files.read(path, 0, size.toInt())).id
+            return api.uploadPhoto(name, mimeType, files.read(path, 0, size.toInt()), keep).id
         }
-        val upload = api.startUpload(name, mimeType, size)
+        val upload = api.startUpload(name, mimeType, size, keep)
         for (part in 1..upload.partCount) {
             val offset = (part - 1) * upload.partSize
             api.uploadPart(upload.id, part, files.read(path, offset, minOf(upload.partSize, size - offset).toInt()))
@@ -462,7 +482,7 @@ class TebarRepository(
     private fun CommentRow.toModel() = toDto().toModel()
 
     private fun JsonObject.id(): String =
-        checkNotNull((get("id") as? kotlinx.serialization.json.JsonPrimitive)?.content) { "Item without id" }
+        checkNotNull((get("id") as? JsonPrimitive)?.content) { "Item without id" }
 
     private companion object {
         const val META_OWNER = "owner"
@@ -484,12 +504,14 @@ internal fun createBody(draft: ComposeDraft): JsonObject = buildJsonObject {
     }
     // Without scheduled_at the API publishes immediately.
     if (draft.mode == SendMode.Schedule) put("scheduled_at", checkNotNull(draft.scheduledAt))
+    draft.ideaId?.let { put("idea_id", it) }
 }
 
 private fun targetBody(target: TargetDraft): JsonObject = buildJsonObject {
     put("account_id", target.accountId)
     target.content?.let { put("content", it) }
     val options = buildJsonObject {
+        extraOptions(target).forEach { (key, value) -> put(key, value) }
         when (target.platform) {
             "youtube" -> {
                 put("title", target.youtubeTitle.trim())
@@ -501,6 +523,20 @@ private fun targetBody(target: TargetDraft): JsonObject = buildJsonObject {
     }
     if (options.isNotEmpty()) put("options", options)
 }
+
+private fun extraOptions(target: TargetDraft): List<Pair<String, JsonElement>> =
+    optionSpecs(target.platform).mapNotNull { spec ->
+        val value = target.extra[spec.key]?.trim().orEmpty()
+        if (value.isEmpty()) return@mapNotNull null
+        val json: JsonElement? = when (spec.type) {
+            OptionType.Text, OptionType.Choice -> JsonPrimitive(value)
+            OptionType.Bool -> value.toBooleanStrictOrNull()?.let { JsonPrimitive(it) }
+            OptionType.List -> splitList(value).takeIf { it.isNotEmpty() }?.let { list -> JsonArray(list.map(::JsonPrimitive)) }
+            OptionType.Poll -> splitList(value).takeIf { it.isNotEmpty() }
+                ?.let { list -> buildJsonObject { putJsonArray("options") { list.forEach { add(it) } } } }
+        }
+        json?.let { spec.key to it }
+    }
 
 /** Only the fields the API lets this kind of post change. */
 internal fun updateBody(post: Post, edit: PostEdit): JsonObject = buildJsonObject {

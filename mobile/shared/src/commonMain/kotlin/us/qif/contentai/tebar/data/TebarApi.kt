@@ -115,15 +115,23 @@ class TebarApi(
     suspend fun tiktokCreatorInfo(accountId: String): JsonObject =
         obj(send(HttpMethod.Get, "/v1/accounts/${accountId.path()}/tiktok/creator-info"))
 
-    suspend fun uploadPhoto(name: String, mimeType: String, bytes: ByteArray): MediaDto = decode(
-        send(HttpMethod.Post, "/v1/media/upload", listOf("name" to name), bytes = bytes, bytesType = ContentType.parse(mimeType)),
+    /** [keep] puts the file in the media library rather than leaving it to expire. */
+    suspend fun uploadPhoto(name: String, mimeType: String, bytes: ByteArray, keep: Boolean = false): MediaDto = decode(
+        send(
+            HttpMethod.Post,
+            "/v1/media/upload",
+            listOf("name" to name, "keep" to "true".takeIf { keep }),
+            bytes = bytes,
+            bytesType = ContentType.parse(mimeType),
+        ),
     )
 
-    suspend fun startUpload(name: String, mimeType: String, size: Long): UploadDto {
+    suspend fun startUpload(name: String, mimeType: String, size: Long, keep: Boolean = false): UploadDto {
         val body = buildJsonObject {
             put("mime_type", mimeType)
             put("size_bytes", size)
             put("original_name", name)
+            if (keep) put("keep", true)
         }
         return decode(send(HttpMethod.Post, "/v1/media/uploads", json = body.toString()))
     }
@@ -137,9 +145,9 @@ class TebarApi(
     private suspend fun commentAction(id: String, action: String, body: JsonObjectBuilder.() -> Unit): Response =
         send(HttpMethod.Post, "/v1/comments/${id.path()}/$action", json = buildJsonObject(body).toString())
 
-    private class Response(val status: Int, val body: String)
+    internal class Response(val status: Int, val body: String)
 
-    private suspend fun send(
+    internal suspend fun send(
         method: HttpMethod,
         path: String,
         query: List<Pair<String, String?>> = emptyList(),
@@ -170,16 +178,16 @@ class TebarApi(
         return Response(status, body)
     }
 
-    private inline fun <reified T> decode(response: Response): T = tebarJson.decodeFromString(response.body)
+    internal inline fun <reified T> decode(response: Response): T = tebarJson.decodeFromString(response.body)
 
-    private fun obj(response: Response): JsonObject = tebarJson.parseToJsonElement(response.body).jsonObject
+    internal fun obj(response: Response): JsonObject = tebarJson.parseToJsonElement(response.body).jsonObject
 
-    private fun list(response: Response): Pair<List<JsonObject>, String?> {
+    internal fun list(response: Response): Pair<List<JsonObject>, String?> {
         val page = tebarJson.decodeFromString<ListDto<JsonObject>>(response.body)
         return page.data to page.nextCursor
     }
 
-    private fun String.path() = encodeURLPathPart()
+    internal fun String.path() = encodeURLPathPart()
 
     companion object {
         const val RANGE_LIMIT = 500

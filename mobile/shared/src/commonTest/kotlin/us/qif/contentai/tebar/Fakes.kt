@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import us.qif.contentai.tebar.data.AccountRow
 import us.qif.contentai.tebar.data.CommentRow
+import us.qif.contentai.tebar.data.ItemRow
 import us.qif.contentai.tebar.data.LocalStore
 import us.qif.contentai.tebar.data.MediaFiles
 import us.qif.contentai.tebar.data.PostRow
@@ -23,6 +24,12 @@ import us.qif.contentai.tebar.data.TebarApi
 import us.qif.contentai.tebar.data.TebarRepository
 
 internal class FakeStore : LocalStore {
+    private val itemRows = MutableStateFlow(emptyMap<Pair<String, String>, ItemRow>())
+    override fun items(kind: String) = itemRows.map { rows -> rows.values.filter { it.kind == kind } }
+    override suspend fun itemSnapshot(kind: String) = itemRows.value.values.filter { it.kind == kind }
+    override suspend fun allItems() = itemRows.value.values.toList()
+    override suspend fun upsertItems(rows: List<ItemRow>) { itemRows.value += rows.associateBy { it.kind to it.id } }
+    override suspend fun deleteItems(kind: String, ids: List<String>) { itemRows.value -= ids.map { kind to it }.toSet() }
     private val accountRows = MutableStateFlow(emptyMap<String, AccountRow>())
     private val postRows = MutableStateFlow(emptyMap<String, PostRow>())
     private val commentRows = MutableStateFlow(emptyMap<String, CommentRow>())
@@ -48,6 +55,7 @@ internal class FakeStore : LocalStore {
         accountRows.value = emptyMap()
         postRows.value = emptyMap()
         commentRows.value = emptyMap()
+        itemRows.value = emptyMap()
         values.value = if (everything) emptyMap() else values.value.filterKeys { !it.startsWith("sync:") && !it.startsWith("count:") }
     }
 }

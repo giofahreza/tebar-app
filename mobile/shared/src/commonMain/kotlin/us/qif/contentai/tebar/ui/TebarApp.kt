@@ -55,7 +55,9 @@ import us.qif.contentai.tebar.state.AppGraph
 import us.qif.contentai.tebar.state.SignedIn
 import us.qif.contentai.tebar.state.UiMessage
 
-internal enum class Destination { Home, Calendar, Posts, Comments, Settings, PostDetail, EditPost, Compose, CommentDetail }
+internal enum class Destination { Home, Calendar, Posts, Comments, Settings, PostDetail, EditPost, Compose, CommentDetail,
+    Ideas, Media, Conversation, SavedReplies, Automations, Runs, Links, Statistics,
+}
 
 private class NavItem(val destination: Destination, val label: StringResource, val icon: ImageVector)
 
@@ -73,13 +75,22 @@ private fun String.destination() = Destination.valueOf(substringBefore(':'))
 private fun String.argument() = substringAfter(':')
 
 @Composable
-fun TebarApp(graph: AppGraph, openUrl: (String) -> Unit) {
+fun TebarApp(graph: AppGraph, openUrl: (String) -> Unit, background: BackgroundControl) {
     MaterialTheme(colorScheme = ContentAiColors) {
         val session by graph.session.collectAsState()
         val signedIn by graph.signedIn.collectAsState()
         val active = signedIn
         when {
-            active != null -> MainScreen(active, onSignOut = graph::signOut, openUrl = openUrl)
+            active != null -> MainScreen(
+                active,
+                onSignOut = {
+                    // The next user starts with checks off.
+                    background.setEnabled(false)
+                    graph.signOut()
+                },
+                openUrl = openUrl,
+                background = background,
+            )
             session.restoring -> Surface(modifier = Modifier.fillMaxSize()) {}
             else -> ConnectionScreen(session, graph::connect)
         }
@@ -88,8 +99,17 @@ fun TebarApp(graph: AppGraph, openUrl: (String) -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
-private fun MainScreen(signedIn: SignedIn, onSignOut: () -> Unit, openUrl: (String) -> Unit) {
+private fun MainScreen(
+    signedIn: SignedIn,
+    onSignOut: () -> Unit,
+    openUrl: (String) -> Unit,
+    background: BackgroundControl,
+) {
     val content = signedIn.content
+    val extras = signedIn.extras
+    val accounts by content.accounts.collectAsState()
+    var pendingSeed by remember { mutableStateOf<PostSeed?>(null) }
+    val composeState by signedIn.compose.state.collectAsState()
     val canWrite by content.canWrite.collectAsState()
     var stack by rememberSaveable { mutableStateOf(listOf(entry(Destination.Home))) }
     var refreshTick by rememberSaveable { mutableStateOf(0) }
@@ -113,6 +133,13 @@ private fun MainScreen(signedIn: SignedIn, onSignOut: () -> Unit, openUrl: (Stri
     fun openRoot(target: Destination) {
         stack = listOf(entry(target))
     }
+
+    fun startPost(seed: PostSeed) {
+        signedIn.compose.startFrom(seed.content, seed.media, seed.ideaId)
+        push(Destination.Compose)
+    }
+    /** An unsent post is replaced only after asking. */
+    val usePost = { seed: PostSeed -> if (composeState.draft.isBlank) startPost(seed) else pendingSeed = seed }
 
     BackHandler(enabled = nested || root != Destination.Home) {
         if (nested) back() else openRoot(Destination.Home)
@@ -191,12 +218,42 @@ private fun MainScreen(signedIn: SignedIn, onSignOut: () -> Unit, openUrl: (Stri
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         val openPost = { id: String -> push(Destination.PostDetail, id) }
                         when (destination) {
-                            Destination.Home -> HomeScreen(content, openPost) { openRoot(Destination.Calendar) }
+                            Destination.Home -> HomeScreen(
+                                content,
+                                openPost,
+                                onStatistics = { push(Destination.Statistics) },
+                            ) { openRoot(Destination.Calendar) }
                             Destination.Calendar -> CalendarScreen(content, calendarView, openPost, refreshTick)
-                            Destination.Posts -> PostsScreen(content, openPost, refreshTick)
-                            Destination.Comments ->
-                                CommentsScreen(content, { push(Destination.CommentDetail, it) }, refreshTick)
-                            Destination.Settings -> SettingsScreen(content)
+                            Destination.Posts -> PostsScreen(
+                                content,
+                                openPost,
+                                refreshTick,
+                                onIdeas = { push(Destination.Ideas) },
+                                onMedia = { push(Destination.Media) },
+                            )
+                            Destination.Comments -> CommentsScreen(
+                                content,
+                                extras,
+                                onComment = { push(Destination.CommentDetail, it) },
+                                onConversation = { push(Destination.Conversation, it) },
+                                refreshTick = refreshTick,
+                            )
+                            Destination.Settings -> SettingsScreen(
+                                content,
+                                background,
+                                onSavedReplies = { push(Destination.SavedReplies) },
+                                onAutomations = { push(Destination.Automations) },
+                                onLinks = { push(Destination.Links) },
+                            )
+                            Destination.Ideas -> IdeasScreen(extras, canWrite, usePost)
+                            Destination.Media -> MediaScreen(extras, canWrite, usePost)
+                            Destination.Conversation -> ConversationScreen(extras, canWrite, current.argument())
+                            Destination.SavedReplies -> SavedRepliesScreen(extras, canWrite)
+                            Destination.Automations ->
+                                AutomationsScreen(extras, accounts, canWrite) { push(Destination.Runs, it) }
+                            Destination.Runs -> RunsScreen(extras, current.argument())
+                            Destination.Links -> LinksScreen(extras, canWrite, openUrl)
+                            Destination.Statistics -> StatisticsScreen(extras, accounts, openUrl)
                             Destination.PostDetail -> PostDetailScreen(
                                 content = content,
                                 postId = current.argument(),
@@ -210,7 +267,8 @@ private fun MainScreen(signedIn: SignedIn, onSignOut: () -> Unit, openUrl: (Stri
                             Destination.Compose -> ComposeScreen(signedIn.compose, content) {
                                 if (stack.last() == current) back()
                             }
-                            Destination.CommentDetail -> CommentDetailScreen(content, current.argument(), openUrl)
+                            Destination.CommentDetail ->
+                                CommentDetailScreen(content, extras, current.argument(), openUrl)
                         }
                     }
                     if (!rail) {
@@ -228,6 +286,16 @@ private fun MainScreen(signedIn: SignedIn, onSignOut: () -> Unit, openUrl: (Stri
                 }
             }
         }
+    }
+
+    pendingSeed?.let { seed ->
+        ConfirmDialog(
+            stringResource(Res.string.replace_draft_title),
+            stringResource(Res.string.replace_draft_body),
+            stringResource(Res.string.replace),
+            { startPost(seed) },
+            { pendingSeed = null },
+        )
     }
 
     if (signOutStage > 0) {
@@ -275,4 +343,12 @@ private fun Destination.title(): StringResource = when (this) {
     Destination.EditPost -> Res.string.compose_edit
     Destination.Compose -> Res.string.compose_new
     Destination.CommentDetail -> Res.string.comment_detail
+    Destination.Ideas -> Res.string.ideas
+    Destination.Media -> Res.string.media_library
+    Destination.Conversation -> Res.string.conversation
+    Destination.SavedReplies -> Res.string.saved_replies
+    Destination.Automations -> Res.string.automations
+    Destination.Runs -> Res.string.runs
+    Destination.Links -> Res.string.short_links
+    Destination.Statistics -> Res.string.statistics
 }

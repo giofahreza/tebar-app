@@ -18,6 +18,8 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Article
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -45,7 +47,13 @@ import us.qif.contentai.tebar.state.ContentStateHolder
 import us.qif.contentai.tebar.state.PostFilter
 
 @Composable
-internal fun PostsScreen(content: ContentStateHolder, onPost: (String) -> Unit, refreshTick: Int) {
+internal fun PostsScreen(
+    content: ContentStateHolder,
+    onPost: (String) -> Unit,
+    refreshTick: Int,
+    onIdeas: () -> Unit,
+    onMedia: () -> Unit,
+) {
     val posts by content.posts.collectAsState()
     val accounts by content.accounts.collectAsState()
     val busy by content.busy.collectAsState()
@@ -74,6 +82,12 @@ internal fun PostsScreen(content: ContentStateHolder, onPost: (String) -> Unit, 
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconTextButton(stringResource(Res.string.ideas), Icons.Filled.Lightbulb, onIdeas)
+                IconTextButton(stringResource(Res.string.media_library), Icons.Filled.PhotoLibrary, onMedia)
+            }
+        }
         item {
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),

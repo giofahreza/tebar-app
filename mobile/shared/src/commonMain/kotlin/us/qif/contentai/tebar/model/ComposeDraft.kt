@@ -12,6 +12,8 @@ data class TargetDraft(
     val youtubeMadeForKids: Boolean? = null,
     val pinterestBoardId: String = "",
     val tiktokPrivacy: String = "",
+    /** The other platform options, by API key. Blank or missing leaves the server's default. */
+    val extra: Map<String, String> = emptyMap(),
 )
 
 @Serializable
@@ -37,6 +39,8 @@ data class ComposeDraft(
     val scheduledAt: String? = null,
     val idempotencyKey: String? = null,
     val idempotencyBody: String? = null,
+    /** Set when the post was started from an idea. */
+    val ideaId: String? = null,
 ) {
     val isBlank: Boolean get() = content.isBlank() && media.isEmpty() && targets.isEmpty()
 }

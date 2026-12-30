@@ -89,6 +89,11 @@ internal fun UiMessage.asText(): String = when (this) {
             MessageKey.ReplyUnknown -> Res.string.msg_reply_unknown
             MessageKey.PhotoTooLarge -> Res.string.msg_photo_too_large
             MessageKey.ActionSaved -> Res.string.msg_saved
+            MessageKey.PlanFeature -> Res.string.msg_plan_feature
+            MessageKey.ReplyQueued -> Res.string.msg_reply_queued
+            MessageKey.Uploaded -> Res.string.msg_uploaded
+            MessageKey.Deleted -> Res.string.msg_deleted
+            MessageKey.MessageSent -> Res.string.msg_message_sent
         }
         stringResource(resource, arg)
     }

@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import us.qif.contentai.tebar.data.ApiException
+import us.qif.contentai.tebar.data.ExtrasRepository
 import us.qif.contentai.tebar.data.LocalStore
 import us.qif.contentai.tebar.data.MediaFiles
 import us.qif.contentai.tebar.data.SecureCredentialStore
@@ -30,10 +31,12 @@ class SignedIn internal constructor(
     val scope: CoroutineScope,
     onUnauthorized: () -> Unit,
     internal val api: TebarApi,
+    extrasRepository: ExtrasRepository,
 ) {
     val runner = ActionRunner(scope, onUnauthorized)
     val content = ContentStateHolder(repository, runner, scope)
     val compose = ComposeStateHolder(repository, runner, scope)
+    val extras = ExtrasStateHolder(extrasRepository, runner, scope)
 
     internal fun close() {
         scope.cancel()
@@ -75,7 +78,8 @@ class AppGraph(
     private fun open(key: String): SignedIn {
         val childScope = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
         val api = TebarApi(key, baseUrl, engine())
-        return SignedIn(TebarRepository(api, store, files, childScope), childScope, ::requireKey, api)
+        val repository = TebarRepository(api, store, files, childScope)
+        return SignedIn(repository, childScope, ::requireKey, api, ExtrasRepository(api, store, files, repository))
     }
 
     fun connect(apiKey: String) {

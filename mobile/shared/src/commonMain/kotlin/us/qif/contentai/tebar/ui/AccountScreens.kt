@@ -12,13 +12,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -82,7 +86,13 @@ internal fun ConnectionScreen(state: SessionState, onConnect: (String) -> Unit) 
 }
 
 @Composable
-internal fun SettingsScreen(content: ContentStateHolder) {
+internal fun SettingsScreen(
+    content: ContentStateHolder,
+    background: BackgroundControl,
+    onSavedReplies: () -> Unit,
+    onAutomations: () -> Unit,
+    onLinks: () -> Unit,
+) {
     val accounts by content.accounts.collectAsState()
     val user by content.userLabel.collectAsState()
     val canWrite by content.canWrite.collectAsState()
@@ -90,6 +100,14 @@ internal fun SettingsScreen(content: ContentStateHolder) {
     val updatedAt by remember { content.lastSync("accounts") }.collectAsState(null)
 
     LaunchedEffect(content) { content.refreshAccounts() }
+
+    var checking by remember { mutableStateOf(background.isEnabled()) }
+    var denied by remember { mutableStateOf(false) }
+    val askPermission = rememberNotificationPermission { granted ->
+        denied = !granted
+        checking = granted
+        background.setEnabled(granted)
+    }
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
@@ -122,6 +140,27 @@ internal fun SettingsScreen(content: ContentStateHolder) {
             lastUpdatedText(updatedAt),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        IconTextButton(stringResource(Res.string.saved_replies), Icons.Filled.Forum, onSavedReplies)
+        IconTextButton(stringResource(Res.string.automations), Icons.Filled.Bolt, onAutomations)
+        IconTextButton(stringResource(Res.string.short_links), Icons.Filled.Link, onLinks)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(Res.string.background_checks), modifier = Modifier.weight(1f))
+            Switch(
+                checked = checking,
+                onCheckedChange = { enable ->
+                    if (enable) {
+                        askPermission()
+                    } else {
+                        checking = false
+                        background.setEnabled(false)
+                    }
+                },
+            )
+        }
+        Text(
+            stringResource(if (denied) Res.string.notifications_denied else Res.string.background_checks_help),
+            style = MaterialTheme.typography.bodySmall,
         )
         ActionButton(
             stringResource(Res.string.clear_cache),

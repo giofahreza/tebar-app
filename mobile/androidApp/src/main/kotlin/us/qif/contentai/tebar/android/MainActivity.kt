@@ -11,9 +11,10 @@ import us.qif.contentai.tebar.ui.TebarApp
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val graph = (application as TebarApplication).graph
+        val app = application as TebarApplication
+        val graph = app.graph
         setContent {
-            TebarApp(graph = graph, openUrl = ::openWebPage)
+            TebarApp(graph = graph, openUrl = ::openWebPage, background = app.background)
         }
     }
 

@@ -2,6 +2,8 @@
 
 Android app for the Tebar REST API. Design: `../docs/tebar-mobile-design.md`.
 
+It covers posting, the calendar, comments, direct messages, the media library, ideas, automations, short links, statistics and optional background notifications. Section 13 of the design says what is unverified.
+
 Sign in by pasting a Tebar API key in the app. No key is read from the build or the environment.
 
 ```sh

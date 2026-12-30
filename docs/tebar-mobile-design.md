@@ -1,6 +1,6 @@
 # Tebar Mobile Client: Design
 
-Status: **version 1 implemented** in `../mobile` (Android). Written 30 December 2026. Section 13 lists where the app differs from this plan.
+Status: **version 1 and the later phases implemented** in `../mobile` (Android), except what section 13 lists. Written 30 December 2026. Section 13 also lists where the app differs from this plan.
 
 A Kotlin mobile client for the [Tebar REST API](https://docs.tebar.app/api) that keeps data cached on the phone. It is an unofficial client: each user signs in with their own Tebar account.
 
@@ -450,7 +450,7 @@ The rate limit is 60 requests a minute plus 5 per active social account, shared 
 
 | Plan | Built | Why |
 |---|---|---|
-| Save a draft on Tebar | **Not built, awaiting the owner's decision.** Existing drafts can be viewed, edited and canceled. | The create endpoint documents no field for saving a draft, and a request without `scheduled_at` publishes. Ask Tebar. |
+| Save a draft on Tebar | **Not built, awaiting the owner's decision.** Existing drafts can be viewed, edited and canceled. | The create endpoint says it saves drafts but documents no field for it (rechecked in the spec and docs), and a request without `scheduled_at` publishes. Ask Tebar. |
 | Posting quota in Compose | **Not built, awaiting the owner's decision** | The response shape is not defined in the spec. |
 | Pull to refresh | Refresh button in the top bar | Matches `content-ai`. |
 | iOS stays possible | No iOS target declared | It cannot be built on this Linux machine. |
@@ -458,6 +458,21 @@ The rate limit is 60 requests a minute plus 5 per active social account, shared 
 | `content-ai` shows times in Asia/Jakarta | The phone's time zone | Users may be anywhere. |
 | `422 account_expired` marks the account | The server's message is shown; the next account refresh marks it | |
 | `429` waits for `Retry-After` | The wait time is shown; nothing retries by itself | |
+
+### Phases 2 to 4
+
+Built from the OpenAPI spec and tested against a fake server only. **None of it has been run against the real service**, and none of it on a phone or emulator.
+
+| Phase | Built | Limits |
+|---|---|---|
+| 2 | Background checks (off until turned on in Settings), media library, ideas board, Threads replies with media | Notifications show counts only, never comment text. They cover the open-comment count and `status=failed` posts, not partly failed ones. |
+| 3 | DMs as a "Messages" switch on Comments, saved replies | Text messages only: no media, buttons, cards or reactions. |
+| 4 | Statistics (from Home), DM automations, short links, optional settings per platform in Compose | Automations: comment to DM, DM keyword, default reply and comment reply. Editing changes name and wording only. |
+
+- **Statistics are unverified.** Neither the spec nor the docs give the shape of the insights responses, so the app shows whatever numbers it finds. Check one real response.
+- Platform options not offered: Threads chains and text attachments, TikTok music and commercial disclosure, covers and thumbnails, Instagram trial reels, LinkedIn documents, YouTube category. The options apply to new posts, not to editing.
+- Data is cached in one new table (`item`, database version 2). The update from version 1 keeps the unsent post.
+- OAuth sign-in is still not built: whether it accepts an app redirect link is open (section 10).
 
 ### Checked against the real service (30 December 2026)
 

@@ -244,6 +244,9 @@ private fun TargetOptions(compose: ComposeStateHolder, target: TargetDraft, name
                 )
                 "x" -> Text(stringResource(Res.string.x_charge), style = MaterialTheme.typography.bodySmall)
             }
+            OptionFields(target, "send" !in compose.busy.collectAsState().value) { key, value ->
+                compose.editTarget(id) { it.copy(extra = if (value.isEmpty()) it.extra - key else it.extra + (key to value)) }
+            }
         }
     }
 }

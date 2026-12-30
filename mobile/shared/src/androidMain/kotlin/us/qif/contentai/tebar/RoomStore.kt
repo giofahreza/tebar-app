@@ -10,11 +10,14 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import us.qif.contentai.tebar.data.AccountRow
 import us.qif.contentai.tebar.data.CommentRow
+import us.qif.contentai.tebar.data.ItemRow
 import us.qif.contentai.tebar.data.LocalStore
 import us.qif.contentai.tebar.data.PostRow
 
@@ -43,8 +46,25 @@ internal data class CommentEntity(
 @Entity(tableName = "meta")
 internal data class MetaEntity(@PrimaryKey val key: String, val value: String)
 
+@Entity(tableName = "item", primaryKeys = ["kind", "id"])
+internal data class ItemEntity(
+    val kind: String,
+    val id: String,
+    val json: String,
+    val sort: Long,
+    val accountId: String?,
+    val fetchedAt: Long,
+)
+
 @Dao
 internal interface CacheDao {
+    @Query("SELECT * FROM item WHERE kind = :kind") fun items(kind: String): Flow<List<ItemEntity>>
+    @Query("SELECT * FROM item WHERE kind = :kind") suspend fun itemSnapshot(kind: String): List<ItemEntity>
+    @Query("SELECT * FROM item") suspend fun allItems(): List<ItemEntity>
+    @Upsert suspend fun upsertItems(rows: List<ItemEntity>)
+    @Query("DELETE FROM item WHERE kind = :kind AND id IN (:ids)") suspend fun deleteItems(kind: String, ids: List<String>)
+    @Query("DELETE FROM item") suspend fun clearItems()
+
     @Query("SELECT * FROM account") fun accounts(): Flow<List<AccountEntity>>
     @Query("SELECT * FROM post") fun posts(): Flow<List<PostEntity>>
     @Query("SELECT * FROM comment") fun comments(): Flow<List<CommentEntity>>
@@ -80,17 +100,28 @@ internal interface CacheDao {
         clearAccounts()
         clearPosts()
         clearComments()
+        clearItems()
         if (everything) clearMeta() else clearSyncMeta()
     }
 }
 
 @Database(
-    entities = [AccountEntity::class, PostEntity::class, CommentEntity::class, MetaEntity::class],
-    version = 1,
+    entities = [AccountEntity::class, PostEntity::class, CommentEntity::class, MetaEntity::class, ItemEntity::class],
+    version = 2,
     exportSchema = false,
 )
 internal abstract class CacheDatabase : RoomDatabase() {
     abstract fun dao(): CacheDao
+}
+
+/** Version 2 only adds a table, so the unsent post survives the update. */
+private val ADD_ITEMS = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `item` (`kind` TEXT NOT NULL, `id` TEXT NOT NULL, `json` TEXT NOT NULL, " +
+                "`sort` INTEGER NOT NULL, `accountId` TEXT, `fetchedAt` INTEGER NOT NULL, PRIMARY KEY(`kind`, `id`))",
+        )
+    }
 }
 
 /** SQLite limits how many values one statement may bind. */
@@ -98,10 +129,21 @@ private const val DELETE_BATCH = 500
 
 class RoomStore(context: Context) : LocalStore {
     private val dao = Room.databaseBuilder(context, CacheDatabase::class.java, "tebar-cache.db")
-        // Version 1 has nothing to migrate from. Add a Migration before changing the schema:
-        // dropping the database would lose the unsent post and its idempotency key.
+        // Always add a Migration with a schema change: dropping the database would lose
+        // the unsent post and its idempotency key.
+        .addMigrations(ADD_ITEMS)
         .build()
         .dao()
+
+    override fun items(kind: String) = dao.items(kind).map { rows -> rows.map { it.toRow() } }.distinctUntilChanged()
+    override suspend fun itemSnapshot(kind: String) = dao.itemSnapshot(kind).map { it.toRow() }
+    override suspend fun allItems() = dao.allItems().map { it.toRow() }
+    override suspend fun upsertItems(rows: List<ItemRow>) = dao.upsertItems(rows.map { it.toEntity() })
+    override suspend fun deleteItems(kind: String, ids: List<String>) {
+        ids.chunked(DELETE_BATCH).forEach { dao.deleteItems(kind, it) }
+    }
+    private fun ItemEntity.toRow() = ItemRow(kind, id, json, sort, accountId, fetchedAt)
+    private fun ItemRow.toEntity() = ItemEntity(kind, id, json, sort, accountId, fetchedAt)
 
     override fun accounts() = dao.accounts().map { rows -> rows.map { AccountRow(it.id, it.json) } }.distinctUntilChanged()
     override fun posts() = dao.posts().map { rows -> rows.map { it.toRow() } }.distinctUntilChanged()

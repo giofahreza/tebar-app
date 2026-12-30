@@ -25,7 +25,25 @@ data class CommentRow(
     val fetchedAt: Long,
 )
 
+/**
+ * Everything added after version 1, one row per server object. [kind] names the
+ * list, [sort] orders it, [accountId] lets a disconnected account be forgotten.
+ */
+data class ItemRow(
+    val kind: String,
+    val id: String,
+    val json: String,
+    val sort: Long = 0,
+    val accountId: String? = null,
+    val fetchedAt: Long = 0,
+)
+
 interface LocalStore {
+    fun items(kind: String): Flow<List<ItemRow>>
+    suspend fun itemSnapshot(kind: String): List<ItemRow>
+    suspend fun allItems(): List<ItemRow>
+    suspend fun upsertItems(rows: List<ItemRow>)
+    suspend fun deleteItems(kind: String, ids: List<String>)
     fun accounts(): Flow<List<AccountRow>>
     fun posts(): Flow<List<PostRow>>
     fun comments(): Flow<List<CommentRow>>
