@@ -7,10 +7,8 @@ import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import us.qif.contentai.tebar.data.PostEdit
 import us.qif.contentai.tebar.data.TebarRepository
@@ -31,9 +29,6 @@ class ContentStateHolder(
     private val runner: ActionRunner,
     scope: CoroutineScope,
 ) {
-    private fun <T> kotlinx.coroutines.flow.Flow<T>.asState(scope: CoroutineScope, initial: T): StateFlow<T> =
-        stateIn(scope, SharingStarted.WhileSubscribed(5_000), initial)
-
     /** null until the cache has been read, so screens can tell loading from empty. */
     val posts: StateFlow<List<Post>?> = repository.posts.asState<List<Post>?>(scope, null)
     val accounts: StateFlow<List<Account>> = repository.accounts.asState(scope, emptyList())

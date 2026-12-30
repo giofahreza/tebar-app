@@ -84,6 +84,11 @@ internal fun UiMessage.asText(): String = when (this) {
             MessageKey.RetryStarted -> Res.string.msg_retry_started
             MessageKey.CacheCleared -> Res.string.msg_cache_cleared
             MessageKey.ReplySent -> Res.string.msg_reply_sent
+            MessageKey.PlanFeature -> Res.string.msg_plan_feature
+            MessageKey.Saved -> Res.string.msg_saved
+            MessageKey.Deleted -> Res.string.msg_deleted
+            MessageKey.LinkCopied -> Res.string.msg_link_copied
+            MessageKey.AddedToPost -> Res.string.msg_added_to_post
             MessageKey.ReplyDelivered -> Res.string.msg_reply_delivered
             MessageKey.ReplyNotDelivered -> Res.string.msg_reply_not_delivered
             MessageKey.ReplyUnknown -> Res.string.msg_reply_unknown

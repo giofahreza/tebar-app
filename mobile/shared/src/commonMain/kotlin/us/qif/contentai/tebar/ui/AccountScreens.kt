@@ -82,7 +82,7 @@ internal fun ConnectionScreen(state: SessionState, onConnect: (String) -> Unit) 
 }
 
 @Composable
-internal fun SettingsScreen(content: ContentStateHolder) {
+internal fun SettingsScreen(content: ContentStateHolder, extras: @Composable () -> Unit) {
     val accounts by content.accounts.collectAsState()
     val user by content.userLabel.collectAsState()
     val canWrite by content.canWrite.collectAsState()
@@ -123,6 +123,7 @@ internal fun SettingsScreen(content: ContentStateHolder) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        extras()
         ActionButton(
             stringResource(Res.string.clear_cache),
             "clear" !in busy,

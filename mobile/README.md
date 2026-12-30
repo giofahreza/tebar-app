@@ -2,6 +2,8 @@
 
 Android app for the Tebar REST API. Design: `../docs/tebar-mobile-design.md`.
 
+Includes version 1 and phases 2–4 of the design; section 14 there lists the limits.
+
 Sign in by pasting a Tebar API key in the app. No key is read from the build or the environment.
 
 ```sh

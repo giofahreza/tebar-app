@@ -1,5 +1,6 @@
 package us.qif.contentai.tebar.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.PermMedia
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Home
@@ -20,6 +24,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,8 +46,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
@@ -55,7 +62,10 @@ import us.qif.contentai.tebar.state.AppGraph
 import us.qif.contentai.tebar.state.SignedIn
 import us.qif.contentai.tebar.state.UiMessage
 
-internal enum class Destination { Home, Calendar, Posts, Comments, Settings, PostDetail, EditPost, Compose, CommentDetail }
+internal enum class Destination {
+    Home, Calendar, Posts, Comments, Settings, PostDetail, EditPost, Compose, CommentDetail,
+    Ideas, Media, Conversation, SavedReplies, Statistics, Automations, Automation, Links, Link,
+}
 
 private class NavItem(val destination: Destination, val label: StringResource, val icon: ImageVector)
 
@@ -91,7 +101,13 @@ fun TebarApp(graph: AppGraph, openUrl: (String) -> Unit) {
 private fun MainScreen(signedIn: SignedIn, onSignOut: () -> Unit, openUrl: (String) -> Unit) {
     val content = signedIn.content
     val canWrite by content.canWrite.collectAsState()
-    var stack by rememberSaveable { mutableStateOf(listOf(entry(Destination.Home))) }
+    // Right after signing in the calendar opens; otherwise the app starts at Home.
+    var stack by rememberSaveable {
+        mutableStateOf(listOf(entry(if (signedIn.justConnected) Destination.Calendar else Destination.Home)))
+    }
+    var messagesShown by rememberSaveable { mutableStateOf(false) }
+    // Keeps each page's filters while another page is on top of it.
+    val pages = rememberSaveableStateHolder()
     var refreshTick by rememberSaveable { mutableStateOf(0) }
     var signOutStage by rememberSaveable { mutableStateOf(0) }
     val calendarView = remember(signedIn) { CalendarViewState(today()) }
@@ -108,9 +124,13 @@ private fun MainScreen(signedIn: SignedIn, onSignOut: () -> Unit, openUrl: (Stri
         if (stack.last() != item) stack = stack + item
     }
     fun back() {
-        if (stack.size > 1) stack = stack.dropLast(1)
+        if (stack.size > 1) {
+            pages.removeState(stack.last())
+            stack = stack.dropLast(1)
+        }
     }
     fun openRoot(target: Destination) {
+        stack.drop(1).forEach { pages.removeState(it) }
         stack = listOf(entry(target))
     }
 
@@ -131,7 +151,6 @@ private fun MainScreen(signedIn: SignedIn, onSignOut: () -> Unit, openUrl: (Stri
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
-        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 navigationIcon = {
@@ -145,15 +164,36 @@ private fun MainScreen(signedIn: SignedIn, onSignOut: () -> Unit, openUrl: (Stri
                     Text(stringResource(destination.title()), style = MaterialTheme.typography.titleLarge, maxLines = 1)
                 },
                 actions = {
+                    if (destination == Destination.Home) {
+                        IconButton(onClick = { push(Destination.Statistics) }) {
+                            Icon(Icons.Filled.BarChart, contentDescription = stringResource(Res.string.statistics))
+                        }
+                    }
+                    if (destination == Destination.Posts) {
+                        IconButton(onClick = { push(Destination.Ideas) }) {
+                            Icon(Icons.Filled.Lightbulb, contentDescription = stringResource(Res.string.ideas))
+                        }
+                        IconButton(onClick = { push(Destination.Media) }) {
+                            Icon(Icons.Filled.PermMedia, contentDescription = stringResource(Res.string.media_library))
+                        }
+                    }
                     when (destination) {
                         Destination.Home -> IconButton(onClick = { content.refreshHome(force = true) }) {
                             Icon(Icons.Filled.Refresh, contentDescription = stringResource(Res.string.refresh))
                         }
-                        Destination.Calendar, Destination.Posts -> IconButton(onClick = { refreshTick++ }) {
+                        Destination.Calendar, Destination.Posts, Destination.Ideas, Destination.Media,
+                        Destination.Statistics, Destination.Automations, Destination.Links,
+                        Destination.SavedReplies,
+                        -> IconButton(onClick = { refreshTick++ }) {
                             Icon(Icons.Filled.Sync, contentDescription = stringResource(Res.string.refresh))
                         }
                         Destination.Comments -> IconButton(onClick = { refreshTick++ }) {
-                            Icon(Icons.Filled.Sync, contentDescription = stringResource(Res.string.load_latest))
+                            Icon(
+                                Icons.Filled.Sync,
+                                contentDescription = stringResource(
+                                    if (messagesShown) Res.string.refresh else Res.string.load_latest,
+                                ),
+                            )
                         }
                         else -> Unit
                     }
@@ -190,13 +230,80 @@ private fun MainScreen(signedIn: SignedIn, onSignOut: () -> Unit, openUrl: (Stri
                 Column(modifier = Modifier.weight(1f).fillMaxSize()) {
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         val openPost = { id: String -> push(Destination.PostDetail, id) }
+                        pages.SaveableStateProvider(current) {
                         when (destination) {
                             Destination.Home -> HomeScreen(content, openPost) { openRoot(Destination.Calendar) }
                             Destination.Calendar -> CalendarScreen(content, calendarView, openPost, refreshTick)
                             Destination.Posts -> PostsScreen(content, openPost, refreshTick)
-                            Destination.Comments ->
-                                CommentsScreen(content, { push(Destination.CommentDetail, it) }, refreshTick)
-                            Destination.Settings -> SettingsScreen(content)
+                            Destination.Comments -> {
+                                val accounts by content.accounts.collectAsState()
+                                val switch: @Composable () -> Unit = {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        FilterChip(!messagesShown, { messagesShown = false }, {
+                                            Text(stringResource(Res.string.comments))
+                                        })
+                                        FilterChip(messagesShown, { messagesShown = true }, {
+                                            Text(stringResource(Res.string.messages))
+                                        })
+                                    }
+                                }
+                                if (messagesShown) {
+                                    MessagesList(signedIn.inbox, accounts, refreshTick, switch) {
+                                        push(Destination.Conversation, it)
+                                    }
+                                } else {
+                                    CommentsScreen(content, { push(Destination.CommentDetail, it) }, refreshTick, switch)
+                                }
+                            }
+                            Destination.Settings -> SettingsScreen(content) {
+                                SettingsExtras(
+                                    signedIn.notifications,
+                                    onSavedReplies = { push(Destination.SavedReplies) },
+                                    onAutomations = { push(Destination.Automations) },
+                                    onLinks = { push(Destination.Links) },
+                                )
+                            }
+                            Destination.Ideas -> IdeasScreen(
+                                signedIn.library,
+                                canWrite,
+                                refreshTick,
+                                hasUnsentPost = { !signedIn.compose.state.value.draft.isBlank },
+                            ) {
+                                signedIn.compose.startFromIdea(it)
+                                push(Destination.Compose)
+                            }
+                            Destination.Media ->
+                                MediaScreen(signedIn.library, canWrite, refreshTick, signedIn.compose::addFromLibrary)
+                            Destination.Conversation ->
+                                ConversationScreen(signedIn.inbox, current.argument(), canWrite, openUrl)
+                            Destination.SavedReplies -> SavedRepliesScreen(signedIn.inbox, canWrite, refreshTick)
+                            Destination.Statistics -> {
+                                val accounts by content.accounts.collectAsState()
+                                StatisticsScreen(signedIn.growth, accounts, refreshTick, openUrl)
+                            }
+                            Destination.Automations -> {
+                                val accounts by content.accounts.collectAsState()
+                                AutomationsScreen(
+                                    signedIn.growth,
+                                    accounts,
+                                    canWrite,
+                                    refreshTick,
+                                    onOpen = { push(Destination.Automation, it) },
+                                    onNew = { push(Destination.Automation) },
+                                )
+                            }
+                            Destination.Automation -> {
+                                val accounts by content.accounts.collectAsState()
+                                AutomationScreen(signedIn.growth, accounts, canWrite, current.argument()) {
+                                    if (stack.last() == current) back()
+                                }
+                            }
+                            Destination.Links -> LinksScreen(signedIn.growth, canWrite, refreshTick) {
+                                push(Destination.Link, it)
+                            }
+                            Destination.Link -> LinkScreen(signedIn.growth, current.argument(), canWrite, openUrl) {
+                                if (stack.last() == current) back()
+                            }
                             Destination.PostDetail -> PostDetailScreen(
                                 content = content,
                                 postId = current.argument(),
@@ -212,6 +319,9 @@ private fun MainScreen(signedIn: SignedIn, onSignOut: () -> Unit, openUrl: (Stri
                             }
                             Destination.CommentDetail -> CommentDetailScreen(content, current.argument(), openUrl)
                         }
+                        }
+                        // Above the navigation bar, so a message never blocks it.
+                        SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter))
                     }
                     if (!rail) {
                         NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
@@ -275,4 +385,13 @@ private fun Destination.title(): StringResource = when (this) {
     Destination.EditPost -> Res.string.compose_edit
     Destination.Compose -> Res.string.compose_new
     Destination.CommentDetail -> Res.string.comment_detail
+    Destination.Ideas -> Res.string.ideas
+    Destination.Media -> Res.string.media_library
+    Destination.Conversation -> Res.string.conversation
+    Destination.SavedReplies -> Res.string.saved_replies
+    Destination.Statistics -> Res.string.statistics
+    Destination.Automations -> Res.string.automations
+    Destination.Automation -> Res.string.automation
+    Destination.Links -> Res.string.short_links
+    Destination.Link -> Res.string.short_link
 }

@@ -25,6 +25,19 @@ data class CommentRow(
     val fetchedAt: Long,
 )
 
+/**
+ * Everything the later phases cache (media, ideas, DMs, statistics and so on).
+ * [parent] groups rows, such as the messages of one conversation; [position] orders them.
+ */
+data class ItemRow(
+    val kind: String,
+    val id: String,
+    val json: String,
+    val parent: String = "",
+    val position: Long = 0,
+    val fetchedAt: Long = 0,
+)
+
 interface LocalStore {
     fun accounts(): Flow<List<AccountRow>>
     fun posts(): Flow<List<PostRow>>
@@ -40,6 +53,14 @@ interface LocalStore {
     suspend fun deletePosts(ids: List<String>)
     suspend fun upsertComments(rows: List<CommentRow>)
     suspend fun deleteComments(ids: List<String>)
+
+    /** Rows of one kind and parent, ordered by position. */
+    fun items(kind: String, parent: String = ""): Flow<List<ItemRow>>
+    suspend fun itemSnapshot(kind: String): List<ItemRow>
+    suspend fun upsertItems(rows: List<ItemRow>)
+    /** Replaces the rows of one kind and parent. */
+    suspend fun replaceItems(kind: String, parent: String, rows: List<ItemRow>)
+    suspend fun deleteItems(kind: String, ids: List<String>)
 
     suspend fun getMeta(key: String): String?
     suspend fun setMeta(key: String, value: String?)

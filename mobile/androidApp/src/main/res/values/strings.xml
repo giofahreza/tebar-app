@@ -1,0 +1,13 @@
+<resources>
+    <string name="notification_channel">Comments and failed posts</string>
+    <string name="notification_comments_title">New comments</string>
+    <string name="notification_failed_title">Posts failed</string>
+    <plurals name="notification_comments">
+        <item quantity="one">%1$d new comment needs a reply</item>
+        <item quantity="other">%1$d new comments need a reply</item>
+    </plurals>
+    <plurals name="notification_failed">
+        <item quantity="one">%1$d post failed to publish</item>
+        <item quantity="other">%1$d posts failed to publish</item>
+    </plurals>
+</resources>

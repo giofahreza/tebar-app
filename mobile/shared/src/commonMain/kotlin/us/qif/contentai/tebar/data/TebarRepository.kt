@@ -28,6 +28,7 @@ import us.qif.contentai.tebar.model.Post
 import us.qif.contentai.tebar.model.PostStatus
 import us.qif.contentai.tebar.model.SendMode
 import us.qif.contentai.tebar.model.TargetDraft
+import us.qif.contentai.tebar.model.extraOptions
 
 /** The reply request got no answer; [delivered] says whether the reply showed up on recheck (null: could not check). */
 class ReplyUnconfirmedException(val delivered: Boolean?) : Exception()
@@ -53,8 +54,8 @@ class TebarRepository(
     private val files: MediaFiles,
     private val background: CoroutineScope,
     private val now: () -> Instant = { Clock.System.now() },
+    private val gate: SyncGate = SyncGate(store, now),
 ) {
-    private val syncMutex = Mutex()
     private val sendMutex = Mutex()
 
     val accounts: Flow<List<Account>> = store.accounts().map { rows -> rows.map { it.toModel() } }
@@ -76,19 +77,8 @@ class TebarRepository(
 
     fun thumbnailPath(mediaId: String): String? = files.thumbnailPath(mediaId)
 
-    private suspend fun isStale(resource: String, maxAge: Duration): Boolean {
-        val last = parseInstant(store.getMeta("sync:$resource")) ?: return true
-        return now() - last >= maxAge
-    }
-
-    /** Runs [block] unless [resource] is still fresh. Records success only. */
-    private suspend fun sync(resource: String, maxAge: Duration, force: Boolean, block: suspend () -> Unit) {
-        syncMutex.withLock {
-            if (!force && !isStale(resource, maxAge)) return
-            block()
-            store.setMeta("sync:$resource", now().toString())
-        }
-    }
+    private suspend fun sync(resource: String, maxAge: Duration, force: Boolean, block: suspend () -> Unit) =
+        gate.sync(resource, maxAge, force, block)
 
     // region session
 
@@ -112,7 +102,7 @@ class TebarRepository(
     }
 
     suspend fun clearCache() {
-        syncMutex.withLock {
+        gate.locked {
             store.clear(everything = false)
             files.deleteAllThumbnails()
         }
@@ -125,6 +115,10 @@ class TebarRepository(
             row.fetchedAt < cutoff && row.toDto().targets.any { it.platform == "youtube" }
         }
         removePosts(oldPosts)
+        // Statistics can hold YouTube numbers, so they age out the same way.
+        listOf(Kinds.INSIGHTS, Kinds.POST_INSIGHTS).forEach { kind ->
+            store.deleteItems(kind, store.itemSnapshot(kind).filter { it.fetchedAt < cutoff }.map(ItemRow::id))
+        }
         store.deleteComments(
             store.commentSnapshot()
                 .filter { it.fetchedAt < cutoff && it.toDto().account.platform == "youtube" }
@@ -146,6 +140,7 @@ class TebarRepository(
 
     private suspend fun forgetAccounts(removed: Set<String>) {
         store.deleteComments(store.commentSnapshot().filter { it.accountId in removed }.map(CommentRow::id))
+        forgetItems(store, removed)
         val affected = store.postSnapshot().map { it to it.toDto() }
             .filter { (_, dto) -> dto.targets.any { it.accountId in removed } }
         removePosts(affected.filter { (_, dto) -> dto.targets.all { it.accountId in removed } }.map { it.first })
@@ -474,6 +469,22 @@ class TebarRepository(
     }
 }
 
+/** Removes what the later phases cached for disconnected accounts. */
+private suspend fun forgetItems(store: LocalStore, removed: Set<String>) {
+    val conversations = store.itemSnapshot(Kinds.CONVERSATION)
+        .filter { row -> row.str("account", "id") in removed }.map(ItemRow::id)
+    store.deleteItems(Kinds.CONVERSATION, conversations)
+    conversations.forEach { store.replaceItems(Kinds.MESSAGE, it, emptyList()) }
+    store.deleteItems(
+        Kinds.AUTOMATION,
+        store.itemSnapshot(Kinds.AUTOMATION).filter { it.str("account_id") in removed }.map(ItemRow::id),
+    )
+    // Summaries mix accounts, so all of them go.
+    listOf(Kinds.INSIGHTS, Kinds.POST_INSIGHTS).forEach { kind ->
+        store.deleteItems(kind, store.itemSnapshot(kind).map(ItemRow::id))
+    }
+}
+
 internal fun createBody(draft: ComposeDraft): JsonObject = buildJsonObject {
     put("content", draft.content)
     if (draft.media.isNotEmpty()) {
@@ -484,6 +495,7 @@ internal fun createBody(draft: ComposeDraft): JsonObject = buildJsonObject {
     }
     // Without scheduled_at the API publishes immediately.
     if (draft.mode == SendMode.Schedule) put("scheduled_at", checkNotNull(draft.scheduledAt))
+    draft.ideaId?.let { put("idea_id", it) }
 }
 
 private fun targetBody(target: TargetDraft): JsonObject = buildJsonObject {
@@ -498,6 +510,7 @@ private fun targetBody(target: TargetDraft): JsonObject = buildJsonObject {
             "pinterest" -> put("board_id", target.pinterestBoardId)
             "tiktok" -> if (target.tiktokPrivacy.isNotBlank()) put("privacy_level", target.tiktokPrivacy)
         }
+        target.extraOptions().forEach { (key, value) -> put(key, value) }
     }
     if (options.isNotEmpty()) put("options", options)
 }

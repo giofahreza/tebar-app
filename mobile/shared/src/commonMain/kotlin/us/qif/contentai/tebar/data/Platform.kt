@@ -18,3 +18,12 @@ interface MediaFiles {
     suspend fun deleteThumbnails(mediaIds: List<String>)
     suspend fun deleteAllThumbnails()
 }
+
+/** Runs the periodic check for new comments and failed posts (phase 2). */
+interface BackgroundScheduler {
+    fun setEnabled(enabled: Boolean)
+
+    object None : BackgroundScheduler {
+        override fun setEnabled(enabled: Boolean) = Unit
+    }
+}
