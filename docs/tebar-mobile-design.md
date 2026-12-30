@@ -461,7 +461,7 @@ The rate limit is 60 requests a minute plus 5 per active social account, shared 
 
 ### Phases 2 to 4
 
-Built from the OpenAPI spec and tested against a fake server only. **None of it has been run against the real service**, and none of it on a phone or emulator.
+Built from the OpenAPI spec and tested against a fake server. Some reads were then checked against the real service (below). No write from these phases has been sent to it, and none of it has run on a phone or emulator.
 
 | Phase | Built | Limits |
 |---|---|---|
@@ -469,7 +469,8 @@ Built from the OpenAPI spec and tested against a fake server only. **None of it 
 | 3 | DMs as a "Messages" switch on Comments, saved replies | Text messages only: no media, buttons, cards or reactions. |
 | 4 | Statistics (from Home), DM automations, short links, optional settings per platform in Compose | Automations: comment to DM, DM keyword, default reply and comment reply. Editing changes name and wording only. |
 
-- **Statistics are unverified.** Neither the spec nor the docs give the shape of the insights responses, so the app shows whatever numbers it finds. Check one real response.
+- Neither the spec nor the docs give the shape of the insights responses. The per-account numbers were fixed to match a real response; **top posts are still unverified**, because the real response listed none.
+- Checked with read requests on 30 December 2026: the account list, post list, media list and storage use, the ideas board columns, comment counts and the statistics summary decode. Conversations, messages, saved replies, automations, runs, links and ideas were empty or absent, so their shapes are unverified.
 - Platform options not offered: Threads chains and text attachments, TikTok music and commercial disclosure, covers and thumbnails, Instagram trial reels, LinkedIn documents, YouTube category. The options apply to new posts, not to editing.
 - Data is cached in one new table (`item`, database version 2). The update from version 1 keeps the unsent post.
 - OAuth sign-in is still not built: whether it accepts an app redirect link is open (section 10).

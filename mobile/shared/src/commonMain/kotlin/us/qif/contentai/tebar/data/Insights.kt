@@ -10,7 +10,7 @@ import kotlinx.serialization.json.longOrNull
 /*
  * The OpenAPI spec and the docs give no response schema for the statistics
  * endpoints, so this reads whatever numbers are there and ignores the rest.
- * Check it against a real response before relying on a particular field.
+ * The account entries match a real response; the top posts were empty in it.
  */
 
 data class Metric(val name: String, val value: Long)
@@ -30,7 +30,20 @@ private fun JsonElement?.number(): Long? = when (this) {
     else -> null
 }
 
+/**
+ * Statistics list their metrics as `[{"metric": "views", "value": 10}]`, with the post count
+ * beside them in `posts`. Top posts have not been seen yet, so a plain name to number map is
+ * accepted too.
+ */
 private fun JsonObject.metrics(): List<Metric> {
+    val listed = get("metrics") as? JsonArray
+    if (listed != null) {
+        val values = listed.filterIsInstance<JsonObject>().mapNotNull { entry ->
+            val name = entry["metric"].text() ?: return@mapNotNull null
+            entry["value"].number()?.let { Metric(name, it) }
+        }
+        return values + listOfNotNull(get("posts").number()?.let { Metric("posts", it) })
+    }
     val source = listOf("totals", "metrics", "insights").firstNotNullOfOrNull { get(it) as? JsonObject } ?: this
     return source.entries.mapNotNull { (name, value) -> value.number()?.let { Metric(name, it) } }
 }

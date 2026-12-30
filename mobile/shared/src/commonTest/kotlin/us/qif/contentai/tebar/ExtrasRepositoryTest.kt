@@ -206,4 +206,20 @@ class ExtrasRepositoryTest {
         assertEquals("Hello", summary.topPosts.single().text)
         assertEquals(listOf(Metric("likes", 3)), summary.topPosts.single().metrics)
     }
+
+    /** The shape the service really sends, with made-up numbers. */
+    @Test
+    fun statisticsReadTheListedMetricsAndThePostCount() {
+        val root = Json.parseToJsonElement(
+            """{"accounts":[{"account":{"id":"a"},"metrics":[
+                {"metric":"views","kind":"daily","value":10,"previous":4,"series":[{"date":"2026-01-01","value":10}]},
+                {"metric":"likes","kind":"daily","value":null}],
+                "posts":{"value":2,"previous":1},"engagement_rate":{"value":null}}],"top_posts":[]}""",
+        ).jsonObject
+
+        val account = parseInsights(root).accounts.single()
+
+        assertEquals("a", account.accountId)
+        assertEquals(listOf(Metric("views", 10), Metric("posts", 2)), account.metrics)
+    }
 }
