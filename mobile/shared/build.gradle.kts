@@ -10,7 +10,10 @@ plugins {
 kotlin {
     android {
         namespace = "us.qif.contentai.tebar.shared"
-        compileSdk = libs.versions.compileSdk.get().toInt()
+        // Coil and the Compose it pulls in need 37.1 or later; the app module uses 37.2 too.
+        compileSdk {
+            version = release(libs.versions.compileSdk.get().toInt()) { minorApiLevel = 2 }
+        }
         minSdk = libs.versions.minSdk.get().toInt()
         withHostTest {}
     }
