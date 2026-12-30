@@ -92,7 +92,7 @@ internal fun ComposeScreen(
         modifier = Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (!canWrite) Text(stringResource(Res.string.read_only), color = MaterialTheme.colorScheme.error)
+        if (!canWrite) Text(readOnlyText(), color = MaterialTheme.colorScheme.error)
         OutlinedTextField(
             value = draft.content,
             onValueChange = { text -> compose.edit { it.copy(content = text) } },

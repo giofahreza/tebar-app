@@ -149,4 +149,15 @@ class CompletionTest {
         assertEquals("Too long a video", failure.reason)
         assertEquals("""{"media_ids":["m1"]}""", server.requests.first().body)
     }
+
+    @Test
+    fun anAcceptedReplyIsNeverReportedAsAnError() = runTest {
+        val repository = server.repository(FakeStore(), FakeFiles(), this) { Instant.parse("2026-12-30T00:00:00Z") }
+        server.handle = { request ->
+            if (request.method.value == "POST") json("""{"id":"q1","status":"pending"}""", 202)
+            else throw IllegalStateException("offline")
+        }
+
+        assertEquals(false, repository.replyWithMedia("c1", "", listOf("m1")))
+    }
 }

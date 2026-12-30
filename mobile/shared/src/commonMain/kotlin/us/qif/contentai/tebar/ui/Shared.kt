@@ -158,3 +158,8 @@ internal fun readable(apiName: String): String =
 
 /** Whether this key may delete. A suspended user can delete but not create or change. */
 internal val LocalCanDelete = staticCompositionLocalOf { false }
+
+/** Why writing is off. A user who may still delete is suspended, not holding a read-only key. */
+@Composable
+internal fun readOnlyText() =
+    stringResource(if (LocalCanDelete.current) Res.string.suspended_hint else Res.string.read_only)

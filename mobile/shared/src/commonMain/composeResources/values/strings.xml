@@ -25,9 +25,9 @@
     <string name="connecting">Connecting…</string>
     <string name="disconnect">Sign out</string>
     <string name="disconnect_first_title">Sign out of Tebar?</string>
-    <string name="disconnect_first_body">You can sign in again with an API key.</string>
+    <string name="disconnect_first_body">You can sign in again.</string>
     <string name="disconnect_second_title">Remove saved data?</string>
-    <string name="disconnect_second_body">This removes the API key, cached posts and comments, pictures and the unsent post from this phone. It does not revoke the key on Tebar.</string>
+    <string name="disconnect_second_body">This removes the sign-in, cached posts and comments, pictures and the unsent post from this phone. It does not revoke access on Tebar.</string>
     <string name="disconnect_continue">Continue</string>
     <string name="disconnect_remove_and_disconnect">Remove and sign out</string>
     <string name="disconnect_stay_connected">Stay signed in</string>
@@ -383,4 +383,5 @@
     <string name="problem_message_long">With buttons, a message can have at most 640 characters.</string>
     <string name="sign_in_browser">Sign in with Tebar</string>
     <string name="msg_sign_in_failed">Signing in with Tebar did not work. Try again or paste an API key.</string>
+    <string name="suspended_hint">Writing is off while the account is suspended.</string>
 </resources>
