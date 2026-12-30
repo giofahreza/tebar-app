@@ -473,7 +473,7 @@ Built from the OpenAPI spec and tested against a fake server. Some reads were th
 - Checked with read requests on 30 December 2026: the account list, post list, media list and storage use, the ideas board columns, comment counts and the statistics summary decode. Conversations, messages, saved replies, automations, runs, links and ideas were empty or absent, so their shapes are unverified.
 - Platform options not offered: Threads chains and text attachments, TikTok music and commercial disclosure, covers and thumbnails, Instagram trial reels, LinkedIn documents, YouTube category. The options apply to new posts, not to editing.
 - Data is cached in one new table (`item`, database version 2). The update from version 1 keeps the unsent post.
-- OAuth sign-in is still not built: whether it accepts an app redirect link is open (section 10).
+- OAuth sign-in is still not built: whether it accepts an app redirect link is open (section 10). The published metadata (read 30 December 2026) lists dynamic registration, PKCE with S256, public clients and refresh tokens, but says nothing about which redirect links are allowed. Only registering a client will tell.
 
 ### Checked against the real service (30 December 2026)
 
