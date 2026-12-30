@@ -2,12 +2,13 @@ package us.qif.contentai.tebar.state
 
 import kotlinx.coroutines.CancellationException
 import us.qif.contentai.tebar.data.ApiException
+import us.qif.contentai.tebar.data.ReplyFailedException
 import us.qif.contentai.tebar.data.ReplyUnconfirmedException
 
 enum class MessageKey {
     RequestFailed, Offline, KeyInvalid, PlanRequired, ReadOnlyKey, Suspended, RateLimited,
     CredentialsStoreFailed, PostSent, PostUpdated, PostCanceled, RetryStarted, CacheCleared,
-    ReplySent, PlanFeature, Saved, Deleted, LinkCopied, AddedToPost, ReplyDelivered, ReplyNotDelivered, ReplyUnknown, PhotoTooLarge, ActionSaved,
+    ReplySent, PlanFeature, Saved, Deleted, LinkCopied, AddedToPost, ReplyDelivered, ReplyNotDelivered, ReplyUnknown, PhotoTooLarge, ActionSaved, ReplyQueued, ReplyFailed, SignInFailed,
 }
 
 sealed interface UiMessage {
@@ -18,6 +19,7 @@ sealed interface UiMessage {
 internal fun Throwable.toUiMessage(): UiMessage = when (this) {
     is CancellationException -> throw this
     is ApiException -> when {
+        code == "oauth_failed" -> UiMessage.Localized(MessageKey.SignInFailed)
         status == 401 -> UiMessage.Localized(MessageKey.KeyInvalid)
         code == "plan_required" -> UiMessage.Localized(MessageKey.PlanRequired)
         code == "plan_feature_unavailable" -> UiMessage.Localized(MessageKey.PlanFeature)
@@ -27,6 +29,8 @@ internal fun Throwable.toUiMessage(): UiMessage = when (this) {
         serverMessage.isNotBlank() -> UiMessage.Remote(serverMessage)
         else -> UiMessage.Localized(MessageKey.RequestFailed)
     }
+    is ReplyFailedException ->
+        if (reason.isBlank()) UiMessage.Localized(MessageKey.ReplyFailed) else UiMessage.Remote(reason)
     is ReplyUnconfirmedException -> UiMessage.Localized(
         when (delivered) {
             true -> MessageKey.ReplyDelivered

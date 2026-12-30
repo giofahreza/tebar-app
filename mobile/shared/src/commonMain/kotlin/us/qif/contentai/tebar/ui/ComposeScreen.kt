@@ -60,13 +60,19 @@ import us.qif.contentai.tebar.model.TargetDraft
 import us.qif.contentai.tebar.resources.*
 import us.qif.contentai.tebar.state.ComposeStateHolder
 import us.qif.contentai.tebar.state.ContentStateHolder
+import us.qif.contentai.tebar.state.LibraryStateHolder
 
 /** Opens the system picker and hands back copies the app may keep. */
 @Composable
 expect fun rememberMediaPicker(onPicked: (List<PickedMedia>) -> Unit): () -> Unit
 
 @Composable
-internal fun ComposeScreen(compose: ComposeStateHolder, content: ContentStateHolder, onSent: () -> Unit) {
+internal fun ComposeScreen(
+    compose: ComposeStateHolder,
+    content: ContentStateHolder,
+    library: LibraryStateHolder,
+    onSent: () -> Unit,
+) {
     val state by compose.state.collectAsState()
     val accounts by content.accounts.collectAsState()
     val canWrite by content.canWrite.collectAsState()
@@ -113,7 +119,7 @@ internal fun ComposeScreen(compose: ComposeStateHolder, content: ContentStateHol
 
         draft.targets.forEach { target ->
             val account = accounts.firstOrNull { it.id == target.accountId }
-            TargetOptions(compose, target, account?.label() ?: target.platform)
+            TargetOptions(compose, library, target, account?.label() ?: target.platform)
         }
 
         if (draft.ideaId != null) Hint(stringResource(Res.string.from_idea))
@@ -181,7 +187,7 @@ internal fun ComposeScreen(compose: ComposeStateHolder, content: ContentStateHol
 }
 
 @Composable
-private fun TargetOptions(compose: ComposeStateHolder, target: TargetDraft, name: String) {
+private fun TargetOptions(compose: ComposeStateHolder, library: LibraryStateHolder, target: TargetDraft, name: String) {
     val state by compose.state.collectAsState()
     val errors by compose.errors.collectAsState()
     val busy by compose.busy.collectAsState()
@@ -190,6 +196,7 @@ private fun TargetOptions(compose: ComposeStateHolder, target: TargetDraft, name
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(name, style = MaterialTheme.typography.titleSmall)
+            state.quotas[id]?.let { Hint(stringResource(Res.string.quota_used, it.used, it.limit)) }
             FilterChip(
                 selected = target.content != null,
                 onClick = {
@@ -248,7 +255,7 @@ private fun TargetOptions(compose: ComposeStateHolder, target: TargetDraft, name
                 )
                 "x" -> Text(stringResource(Res.string.x_charge), style = MaterialTheme.typography.bodySmall)
             }
-            PostOptionsSection(target, enabled = !sending) { extras ->
+            PostOptionsSection(target, !sending, library, compose) { extras ->
                 compose.editTarget(id) { it.copy(extras = extras) }
             }
         }

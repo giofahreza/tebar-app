@@ -27,6 +27,10 @@ class ActionRunner(
     /** Last failure per key, cleared when that key succeeds. */
     val errors: StateFlow<Map<String, UiMessage>> = failures.asStateFlow()
 
+    private val refused = MutableStateFlow(false)
+    /** Set once Tebar says the user is suspended: only reading and deleting work then. */
+    val suspended: StateFlow<Boolean> = refused.asStateFlow()
+
     private val messageChannel = Channel<UiMessage>(Channel.BUFFERED)
     val messages = messageChannel.receiveAsFlow()
 
@@ -47,6 +51,7 @@ class ActionRunner(
                 val message = error.toUiMessage()
                 failures.update { it + (key to message) }
                 if (notify) messageChannel.trySend(message)
+                if (error is ApiException && error.code == "account_suspended") refused.value = true
                 if (error is ApiException && error.status == 401) onUnauthorized()
             } finally {
                 running.update { it - key }

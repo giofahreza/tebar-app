@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import us.qif.contentai.tebar.data.PostEdit
 import us.qif.contentai.tebar.data.TebarRepository
@@ -33,7 +34,11 @@ class ContentStateHolder(
     val posts: StateFlow<List<Post>?> = repository.posts.asState<List<Post>?>(scope, null)
     val accounts: StateFlow<List<Account>> = repository.accounts.asState(scope, emptyList())
     val comments: StateFlow<List<Comment>?> = repository.comments.asState<List<Comment>?>(scope, null)
-    val canWrite: StateFlow<Boolean> = repository.canWrite.asState(scope, false)
+    /** Creating and changing. */
+    val canWrite: StateFlow<Boolean> =
+        combine(repository.canWrite, runner.suspended) { write, suspended -> write && !suspended }.asState(scope, false)
+    /** Deleting and canceling, which a suspended user may still do. */
+    val canDelete: StateFlow<Boolean> = repository.canWrite.asState(scope, false)
     val userLabel: StateFlow<String> = repository.userLabel.asState(scope, "")
     val scheduledCount: StateFlow<Int?> = repository.scheduledCount.asState<Int?>(scope, null)
     val openCommentCount: StateFlow<Int?> = repository.openCommentCount.asState<Int?>(scope, null)
@@ -104,7 +109,14 @@ class ContentStateHolder(
         runner.run("done") { remember("done", repository.doneCommentsPage(cursor)) }
     }
 
-    fun loadLatestComments() = runner.run("comments") { repository.loadLatestComments() }
+    fun loadLatestComments() = runner.run("comments") {
+        repository.loadLatestComments()
+        refreshCounts(force = true)
+    }
+
+    /** Numbers on Home and on the Comments menu item. */
+    fun refreshCounts(force: Boolean = false) =
+        runner.run("counts", notify = false) { repository.refreshCounts(force, age(force, 2)) }
 
     fun refreshPost(id: String) = runner.run("post:$id", notify = false) { repository.refreshPost(id) }
 
@@ -120,14 +132,24 @@ class ContentStateHolder(
 
     fun retryPost(id: String) = runner.run("manage:$id", MessageKey.RetryStarted) { repository.retryPost(id) }
 
-    fun reply(commentId: String, text: String, onSent: () -> Unit) =
-        runner.run("comment:$commentId", MessageKey.ReplySent) {
-            repository.reply(commentId, text.trim())
+    fun reply(commentId: String, text: String, mediaIds: List<String>, onSent: () -> Unit) =
+        runner.run("comment:$commentId") {
+            val sent = if (mediaIds.isEmpty()) {
+                repository.reply(commentId, text.trim())
+                true
+            } else {
+                repository.replyWithMedia(commentId, text.trim(), mediaIds)
+            }
             onSent()
+            runner.notify(if (sent) MessageKey.ReplySent else MessageKey.ReplyQueued)
+            refreshCounts(force = true)
         }
 
     fun setReplyStatus(id: String, status: String) =
-        runner.run("comment:$id", MessageKey.ActionSaved) { repository.setReplyStatus(id, status) }
+        runner.run("comment:$id", MessageKey.ActionSaved) {
+            repository.setReplyStatus(id, status)
+            refreshCounts(force = true)
+        }
 
     fun setHidden(id: String, hidden: Boolean) =
         runner.run("comment:$id", MessageKey.ActionSaved) { repository.setHidden(id, hidden) }

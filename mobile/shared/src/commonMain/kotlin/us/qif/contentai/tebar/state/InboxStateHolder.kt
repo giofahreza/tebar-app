@@ -48,10 +48,14 @@ class InboxStateHolder(
         runner.run("$key:load") { cursors.remember(key, repository.messagesPage(conversationId, cursor)) }
     }
 
-    fun send(conversationId: String, text: String, onSent: () -> Unit) = runner.run("dm:$conversationId") {
-        repository.send(conversationId, text.trim())
-        onSent()
-    }
+    fun send(conversationId: String, text: String, mediaIds: List<String>, onSent: () -> Unit) =
+        runner.run("dm:$conversationId") {
+            repository.send(conversationId, text.trim(), mediaIds)
+            onSent()
+        }
+
+    fun retry(conversationId: String, messageId: String) =
+        runner.run("dm:$conversationId") { repository.retry(conversationId, messageId) }
 
     fun setDone(conversationId: String, done: Boolean) =
         runner.run("dm:$conversationId", MessageKey.ActionSaved) { repository.setDone(conversationId, done) }

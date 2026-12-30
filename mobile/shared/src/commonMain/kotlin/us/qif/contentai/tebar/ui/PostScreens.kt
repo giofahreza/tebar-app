@@ -207,12 +207,13 @@ internal fun PostDetailScreen(
                 }
             }
         }
-        if (canWrite) {
+        val canDelete = LocalCanDelete.current
+        if (canWrite || canDelete) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (post.canEdit) {
+                if (canWrite && post.canEdit) {
                     ActionButton(stringResource(Res.string.edit), !managing, onEdit, Icons.Filled.Edit)
                 }
-                if (post.canRetry) {
+                if (canWrite && post.canRetry) {
                     ActionButton(
                         stringResource(Res.string.retry_failed),
                         !managing,
@@ -221,7 +222,7 @@ internal fun PostDetailScreen(
                         outlined = true,
                     )
                 }
-                if (post.canCancel) {
+                if (canDelete && post.canCancel) {
                     ActionButton(
                         stringResource(Res.string.cancel_post),
                         !managing,

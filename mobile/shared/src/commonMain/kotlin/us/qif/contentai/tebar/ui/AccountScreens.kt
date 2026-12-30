@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -38,7 +39,7 @@ import us.qif.contentai.tebar.state.ContentStateHolder
 import us.qif.contentai.tebar.state.SessionState
 
 @Composable
-internal fun ConnectionScreen(state: SessionState, onConnect: (String) -> Unit) {
+internal fun ConnectionScreen(state: SessionState, onConnect: (String) -> Unit, onSignIn: () -> Unit) {
     // Deliberately not saved across process death: it is a secret.
     var key by remember { mutableStateOf("") }
     Surface(modifier = Modifier.fillMaxSize()) {
@@ -74,6 +75,9 @@ internal fun ConnectionScreen(state: SessionState, onConnect: (String) -> Unit) 
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(stringResource(if (state.connecting) Res.string.connecting else Res.string.connect))
+                    }
+                    OutlinedButton(onClick = onSignIn, enabled = !state.connecting, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(Res.string.sign_in_browser))
                     }
                 }
             }

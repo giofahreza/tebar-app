@@ -23,6 +23,13 @@ import us.qif.contentai.tebar.data.MediaFiles
 import us.qif.contentai.tebar.data.SecureCredentialStore
 import us.qif.contentai.tebar.data.TebarApi
 import us.qif.contentai.tebar.data.TebarRepository
+import us.qif.contentai.tebar.data.OAuthAttempt
+import us.qif.contentai.tebar.data.OAuthClient
+import us.qif.contentai.tebar.data.authFor
+import us.qif.contentai.tebar.data.encodeTokens
+import us.qif.contentai.tebar.data.tebarJson
+
+private const val META_OAUTH = "oauth:attempt"
 
 data class SessionState(
     val restoring: Boolean = true,
@@ -46,7 +53,7 @@ class SignedIn internal constructor(
     val content = ContentStateHolder(repository, runner, scope)
     val compose = ComposeStateHolder(repository, runner, scope)
     private val cache = ItemCache(store)
-    val library = LibraryStateHolder(LibraryRepository(api, cache, gate), runner, scope)
+    val library = LibraryStateHolder(LibraryRepository(api, cache, gate), runner, scope, repository)
     val inbox = InboxStateHolder(InboxRepository(api, cache, gate), repository, runner, scope)
     val growth = GrowthStateHolder(GrowthRepository(api, cache, gate), runner, scope)
     val notifications = NotificationSetting(store, scheduler, scope)
@@ -91,36 +98,84 @@ class AppGraph(
 
     private fun open(key: String, justConnected: Boolean): SignedIn {
         val childScope = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
-        val api = TebarApi(key, baseUrl, engine())
+        val api = TebarApi(authFor(key, credentials, baseUrl, engine), baseUrl, engine())
         val gate = SyncGate(store)
         val repository = TebarRepository(api, store, files, childScope, gate = gate)
         return SignedIn(repository, childScope, ::requireKey, api, store, gate, scheduler, justConnected)
+    }
+
+    private val oauth = OAuthClient(baseUrl, engine)
+
+    /** Signs in through the browser; [openPage] shows Tebar's sign-in page. */
+    fun startOAuth(openPage: (String) -> Unit) {
+        if (mutableSession.value.connecting) return
+        mutableSession.update { it.copy(connecting = true, error = null) }
+        scope.launch {
+            try {
+                val (attempt, url) = oauth.begin(oauth.register())
+                store.setMeta(META_OAUTH, tebarJson.encodeToString(OAuthAttempt.serializer(), attempt))
+                openPage(url)
+                // The browser is in front now; the user can also come back and give up.
+                mutableSession.update { it.copy(connecting = false) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                mutableSession.update { it.copy(connecting = false, error = error.toUiMessage()) }
+            }
+        }
+    }
+
+    /** The browser came back to the app with [redirect]. */
+    fun finishOAuth(redirect: String) {
+        scope.launch {
+            val attempt = store.getMeta(META_OAUTH)
+                ?.let { runCatching { tebarJson.decodeFromString(OAuthAttempt.serializer(), it) }.getOrNull() }
+                ?: return@launch
+            if (mutableSignedIn.value != null) return@launch
+            val code = oauth.codeFrom(redirect, attempt)
+            if (code == null) {
+                mutableSession.update { it.copy(error = UiMessage.Localized(MessageKey.SignInFailed)) }
+                return@launch
+            }
+            // One use only, also if the same link is delivered twice.
+            store.setMeta(META_OAUTH, null)
+            mutableSession.update { it.copy(connecting = true, error = null) }
+            try {
+                signIn(encodeTokens(oauth.exchange(attempt, code)))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                mutableSession.update { it.copy(connecting = false, error = error.toUiMessage()) }
+            }
+        }
     }
 
     fun connect(apiKey: String) {
         val key = apiKey.trim()
         if (key.isEmpty() || mutableSession.value.connecting) return
         mutableSession.update { it.copy(connecting = true, error = null) }
-        scope.launch {
-            wiping?.join()
-            val candidate = open(key, justConnected = true)
-            try {
-                candidate.repository.startSession(candidate.api.me())
-                if (!credentials.write(key)) {
-                    candidate.close()
-                    mutableSession.update { it.copy(connecting = false, error = UiMessage.Localized(MessageKey.CredentialsStoreFailed)) }
-                    return@launch
-                }
-                mutableSignedIn.value = candidate
-                candidate.content.refreshAccounts()
-                candidate.notifications.restore()
-                mutableSession.update { it.copy(connecting = false) }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
+        scope.launch { signIn(key) }
+    }
+
+    private suspend fun signIn(secret: String) {
+        wiping?.join()
+        val candidate = open(secret, justConnected = true)
+        try {
+            candidate.repository.startSession(candidate.api.me())
+            if (!credentials.write(secret)) {
                 candidate.close()
-                mutableSession.update { it.copy(connecting = false, error = error.toUiMessage()) }
+                mutableSession.update { it.copy(connecting = false, error = UiMessage.Localized(MessageKey.CredentialsStoreFailed)) }
+                return
             }
+            mutableSignedIn.value = candidate
+            candidate.content.refreshAccounts()
+            candidate.notifications.restore()
+            mutableSession.update { it.copy(connecting = false) }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            candidate.close()
+            mutableSession.update { it.copy(connecting = false, error = error.toUiMessage()) }
         }
     }
 

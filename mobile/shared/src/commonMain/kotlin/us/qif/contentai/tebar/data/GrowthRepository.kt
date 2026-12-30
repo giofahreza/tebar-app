@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import us.qif.contentai.tebar.model.AutomationDraft
+import us.qif.contentai.tebar.model.PlatformPost
 import us.qif.contentai.tebar.model.actions
 import us.qif.contentai.tebar.model.toDraft
 import us.qif.contentai.tebar.model.trigger
@@ -60,6 +61,13 @@ class GrowthRepository internal constructor(
         cache.store.replaceItems(Kinds.AUTOMATION, "", cache.rows(Kinds.AUTOMATION, api.automations()))
     }
 
+    /** The newest posts of an account, to pick the ones to watch. */
+    suspend fun platformPosts(accountId: String): List<PlatformPost> =
+        api.platformPosts(accountId, null).first.mapNotNull { json ->
+            val id = json.str("id") ?: return@mapNotNull null
+            PlatformPost(id, json.str("text") ?: json.str("content") ?: json.str("caption") ?: id)
+        }
+
     /** [id] is null for a new automation. The account and kind of an existing one cannot change. */
     suspend fun saveAutomation(id: String?, draft: AutomationDraft) {
         val saved = if (id == null) {
@@ -71,6 +79,7 @@ class GrowthRepository internal constructor(
                     put("enabled", draft.enabled)
                     put("trigger", draft.trigger())
                     put("actions", draft.actions())
+                    put("once_per_person", draft.oncePerPerson)
                 },
             )
         } else {
@@ -87,6 +96,7 @@ class GrowthRepository internal constructor(
                     if (draft.trigger(current.trigger) != before.trigger(current.trigger)) {
                         put("trigger", draft.trigger(current.trigger))
                     }
+                    if (draft.oncePerPerson != before.oncePerPerson) put("once_per_person", draft.oncePerPerson)
                     if (draft.actions(current.actions) != before.actions(current.actions)) {
                         put("actions", draft.actions(current.actions))
                     }

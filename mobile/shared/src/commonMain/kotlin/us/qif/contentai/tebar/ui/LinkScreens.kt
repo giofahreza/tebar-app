@@ -152,7 +152,7 @@ internal fun LinkScreen(
             if (canWrite && !link.blocked) {
                 ActionButton(stringResource(Res.string.edit), key !in busy, { editing = true }, Icons.Filled.Edit, outlined = true)
             }
-            if (canWrite) {
+            if (LocalCanDelete.current) {
                 ActionButton(stringResource(Res.string.delete), key !in busy, { deleting = true }, Icons.Filled.Delete, outlined = true)
             }
         }

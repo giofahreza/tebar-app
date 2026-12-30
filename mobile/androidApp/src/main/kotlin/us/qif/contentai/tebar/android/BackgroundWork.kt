@@ -22,6 +22,8 @@ import us.qif.contentai.tebar.data.BackgroundCheck
 import us.qif.contentai.tebar.data.BackgroundNews
 import us.qif.contentai.tebar.data.BackgroundScheduler
 import us.qif.contentai.tebar.data.TebarApi
+import us.qif.contentai.tebar.data.authFor
+import us.qif.contentai.tebar.data.parseTokens
 
 private const val WORK_NAME = "tebar-check"
 private const val CHANNEL = "activity"
@@ -48,9 +50,16 @@ class CheckWorker(context: Context, parameters: WorkerParameters) : CoroutineWor
     override suspend fun doWork(): Result {
         val app = applicationContext as TebarApplication
         val key = app.credentials.read() ?: return Result.success()
-        val api = TebarApi(key, BuildConfig.API_BASE_URL, OkHttp.create())
+        val auth = authFor(key, app.credentials, BuildConfig.API_BASE_URL) { OkHttp.create() }
+        val api = TebarApi(auth, BuildConfig.API_BASE_URL, OkHttp.create())
         try {
-            notify(BackgroundCheck(api, app.store).run { app.credentials.read() == key })
+            // An OAuth secret changes when it is renewed, so only being signed in is checked then.
+            notify(
+                BackgroundCheck(api, app.store).run {
+                    val now = app.credentials.read()
+                    now == key || (parseTokens(key) != null && now != null && parseTokens(now) != null)
+                },
+            )
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {

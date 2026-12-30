@@ -50,6 +50,7 @@ import us.qif.contentai.tebar.model.MESSAGE_LIMIT_BYTES
 import us.qif.contentai.tebar.model.Message
 import us.qif.contentai.tebar.model.SavedReply
 import us.qif.contentai.tebar.state.InboxStateHolder
+import us.qif.contentai.tebar.state.LibraryStateHolder
 
 /** The "Messages" side of the Comments page. */
 @Composable
@@ -130,6 +131,7 @@ internal fun ConversationScreen(
     inbox: InboxStateHolder,
     conversationId: String,
     canWrite: Boolean,
+    library: LibraryStateHolder,
     onOpenUrl: (String) -> Unit,
 ) {
     val conversations by inbox.conversations.collectAsState()
@@ -140,6 +142,9 @@ internal fun ConversationScreen(
     val cursors by inbox.cursors.all.collectAsState()
     var text by rememberSaveable(conversationId) { mutableStateOf("") }
     var menu by remember { mutableStateOf(false) }
+    var unsure by remember { mutableStateOf<String?>(null) }
+    val attached by library.attached.collectAsState()
+    val libraryBusy by library.busy.collectAsState()
 
     LaunchedEffect(inbox, conversationId) {
         inbox.open(conversationId)
@@ -161,7 +166,19 @@ internal fun ConversationScreen(
             contentPadding = PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(messages, key = { it.id }) { MessageBubble(it, onOpenUrl) }
+            items(messages, key = { it.id }) { message ->
+                val retry: (() -> Unit)? = if (!canWrite || !message.outgoing || sending) {
+                    null
+                } else {
+                    when (message.status) {
+                        "failed" -> ({ inbox.retry(conversationId, message.id) })
+                        // It may have gone out, so ask first.
+                        "unknown" -> ({ unsure = message.id })
+                        else -> null
+                    }
+                }
+                MessageBubble(message, onOpenUrl, retry)
+            }
             if (key in cursors) item { LoadMoreButton("$key:load" !in busy) { inbox.loadOlder(conversationId) } }
         }
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -183,11 +200,19 @@ internal fun ConversationScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
             if (tooLong) Text(stringResource(Res.string.message_too_long), color = MaterialTheme.colorScheme.error)
+            val files = attached[key].orEmpty()
+            val uploading = "attach:$key" in libraryBusy
+            AttachSection(library, key, !sending && !closed, stringResource(Res.string.attach_media))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ActionButton(
                     stringResource(Res.string.send_reply),
-                    !sending && !closed && !tooLong && text.isNotBlank(),
-                    { inbox.send(conversationId, text) { text = "" } },
+                    !sending && !closed && !tooLong && !uploading && (text.isNotBlank() || files.isNotEmpty()),
+                    {
+                        inbox.send(conversationId, text, files.map { it.id }) {
+                            text = ""
+                            library.clearAttachments(key)
+                        }
+                    },
                     Icons.AutoMirrored.Filled.Send,
                     loading = sending,
                 )
@@ -219,10 +244,19 @@ internal fun ConversationScreen(
             }
         }
     }
+    unsure?.let { id ->
+        ConfirmDialog(
+            title = stringResource(Res.string.message_retry_title),
+            body = stringResource(Res.string.message_retry_body),
+            confirm = stringResource(Res.string.retry),
+            onConfirm = { inbox.retry(conversationId, id) },
+            onDismiss = { unsure = null },
+        )
+    }
 }
 
 @Composable
-private fun MessageBubble(message: Message, onOpenUrl: (String) -> Unit) {
+private fun MessageBubble(message: Message, onOpenUrl: (String) -> Unit, onRetry: (() -> Unit)?) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (message.outgoing) Arrangement.End else Arrangement.Start,
@@ -252,6 +286,7 @@ private fun MessageBubble(message: Message, onOpenUrl: (String) -> Unit) {
                 }
                 val status = if (message.outgoing && message.status != "sent") " · ${readable(message.status)}" else ""
                 Hint(displayTime(message.sentAt) + status)
+                onRetry?.let { IconTextButton(stringResource(Res.string.retry), Icons.Filled.Replay, it) }
             }
         }
     }
@@ -286,9 +321,9 @@ internal fun SavedRepliesScreen(inbox: InboxStateHolder, canWrite: Boolean, refr
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(reply.title, style = MaterialTheme.typography.titleSmall)
                     Text(reply.text)
-                    if (canWrite) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            IconTextButton(stringResource(Res.string.edit), Icons.Filled.Edit, { form = reply })
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (canWrite) IconTextButton(stringResource(Res.string.edit), Icons.Filled.Edit, { form = reply })
+                        if (LocalCanDelete.current) {
                             IconTextButton(stringResource(Res.string.delete), Icons.Filled.Delete, { deleting = reply })
                         }
                     }
