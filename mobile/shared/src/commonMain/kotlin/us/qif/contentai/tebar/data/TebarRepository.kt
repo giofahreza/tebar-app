@@ -412,19 +412,21 @@ class TebarRepository(
      */
     suspend fun replyWithMedia(commentId: String, text: String, mediaIds: List<String>): Boolean {
         var reply = api.replyWithMedia(commentId, text, mediaIds)
-        var attempts = 0
-        while (reply.str("status") in setOf("pending", "sending") && attempts++ < REPLY_POLLS) {
-            delay(5_000)
-            reply = api.queuedReply(checkNotNull(reply.str("id")))
-        }
-        return when (reply.str("status")) {
-            "sent" -> {
-                recheckComment(commentId)
-                true
+        // From here Tebar has the reply. Reporting an error would invite a second, public copy.
+        try {
+            var attempts = 0
+            while (reply.str("status") in setOf("pending", "sending") && attempts++ < REPLY_POLLS) {
+                delay(5_000)
+                reply = api.queuedReply(checkNotNull(reply.str("id")))
             }
-            "failed" -> throw ReplyFailedException(reply.str("error_message").orEmpty())
-            else -> false
+            if (reply.str("status") == "sent") recheckComment(commentId)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            if (reply.str("status") != "sent") return false
         }
+        if (reply.str("status") == "failed") throw ReplyFailedException(reply.str("error_message").orEmpty())
+        return reply.str("status") == "sent"
     }
 
     private suspend fun wasDelivered(commentId: String, text: String): Boolean? = try {

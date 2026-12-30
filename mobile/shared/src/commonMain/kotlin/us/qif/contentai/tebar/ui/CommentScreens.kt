@@ -221,7 +221,7 @@ internal fun CommentDetailScreen(
         }
         errors[key]?.let { Text(it.asText(), color = MaterialTheme.colorScheme.error) }
         if (!canWrite) {
-            Text(stringResource(Res.string.read_only), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(readOnlyText(), color = MaterialTheme.colorScheme.onSurfaceVariant)
             return@Column
         }
         OutlinedTextField(

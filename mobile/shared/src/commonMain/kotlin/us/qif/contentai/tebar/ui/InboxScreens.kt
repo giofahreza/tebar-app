@@ -187,7 +187,7 @@ internal fun ConversationScreen(
                 Hint(stringResource(if (closed) Res.string.reply_window_closed else Res.string.reply_window_until, displayTime(it)))
             }
             if (!canWrite) {
-                Hint(stringResource(Res.string.read_only))
+                Hint(readOnlyText())
                 return@Column
             }
             OutlinedTextField(

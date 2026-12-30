@@ -100,7 +100,7 @@ internal fun SettingsScreen(content: ContentStateHolder, extras: @Composable () 
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(stringResource(Res.string.signed_in_as, user), style = MaterialTheme.typography.titleMedium)
-        if (!canWrite) Text(stringResource(Res.string.read_only), style = MaterialTheme.typography.bodySmall)
+        if (!canWrite) Text(readOnlyText(), style = MaterialTheme.typography.bodySmall)
         Text(stringResource(Res.string.connected_accounts), style = MaterialTheme.typography.titleSmall)
         if (accounts.isEmpty()) Text(stringResource(Res.string.no_accounts), style = MaterialTheme.typography.bodySmall)
         accounts.forEach { account ->

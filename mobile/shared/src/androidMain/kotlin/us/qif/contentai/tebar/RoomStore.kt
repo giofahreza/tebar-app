@@ -1,6 +1,7 @@
 package us.qif.contentai.tebar
 
 import android.content.Context
+import android.database.SQLException
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -12,6 +13,8 @@ import androidx.room.Transaction
 import androidx.room.Upsert
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -135,11 +138,11 @@ private val MIGRATION_1_2 = object : Migration(1, 2) {
 private const val DELETE_BATCH = 500
 
 class RoomStore(context: Context) : LocalStore {
-    private val dao = Room.databaseBuilder(context, CacheDatabase::class.java, "tebar-cache.db")
+    private val database = Room.databaseBuilder(context, CacheDatabase::class.java, "tebar-cache.db")
         // Always migrate: dropping the database would lose the unsent post and its idempotency key.
         .addMigrations(MIGRATION_1_2)
         .build()
-        .dao()
+    private val dao = database.dao()
 
     override fun accounts() = dao.accounts().map { rows -> rows.map { AccountRow(it.id, it.json) } }.distinctUntilChanged()
     override fun posts() = dao.posts().map { rows -> rows.map { it.toRow() } }.distinctUntilChanged()
@@ -185,7 +188,21 @@ class RoomStore(context: Context) : LocalStore {
         if (value == null) dao.deleteMeta(key) else dao.putMeta(MetaEntity(key, value))
     }
 
-    override suspend fun clear(everything: Boolean) = dao.clear(everything)
+    override suspend fun clear(everything: Boolean) {
+        dao.clear(everything)
+        scrub()
+    }
+
+    /** Deleted rows stay readable in the file and its journal until both are rewritten. */
+    private suspend fun scrub() = withContext(Dispatchers.IO) {
+        try {
+            val db = database.openHelper.writableDatabase
+            db.execSQL("VACUUM")
+            db.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
+        } catch (_: SQLException) {
+            // Another statement was running. The rows are deleted either way.
+        }
+    }
 
     private fun ItemEntity.toRow() = ItemRow(kind, id, json, parent, position, fetchedAt)
     private fun ItemRow.toEntity() = ItemEntity(kind, id, json, parent, position, fetchedAt)
