@@ -14,4 +14,6 @@ export JAVA_HOME=/usr/lib/jvm/java-17-openjdk   # the build was verified with JD
 
 Application id `us.qif.contentai.tebar`, so it installs next to Content AI. Minimum Android 9 (API 28).
 
+For a release APK signed with your own key, set `TEBAR_KEYSTORE_BASE64` (a PKCS12 keystore with the key alias `tebar`, base64 encoded) and `TEBAR_KEYSTORE_PASSWORD`, then run `./gradlew :androidApp:assembleRelease`. Keep a copy of the key: Android only updates an installed app with an APK signed by the same one.
+
 A debug build can point at a local test server: `-PtebarBaseUrl=http://10.0.2.2:8899`.

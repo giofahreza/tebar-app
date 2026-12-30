@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
@@ -21,7 +23,27 @@ android {
         buildConfig = true
     }
 
+    // The release key comes from the environment, never from the repository.
+    val keystore = providers.environmentVariable("TEBAR_KEYSTORE_BASE64").orNull
+    val releaseKey = keystore?.let { encoded ->
+        val file = layout.buildDirectory.file("signing/release.p12").get().asFile
+        file.parentFile.mkdirs()
+        file.writeBytes(Base64.getDecoder().decode(encoded.trim()))
+        val password = providers.environmentVariable("TEBAR_KEYSTORE_PASSWORD").get()
+        signingConfigs.create("release") {
+            storeFile = file
+            storeType = "pkcs12"
+            storePassword = password
+            keyAlias = "tebar"
+            keyPassword = password
+        }
+    }
+
     buildTypes {
+        // Without the key the release APK is left unsigned.
+        release {
+            signingConfig = releaseKey
+        }
         debug {
             // Lets a debug build talk to a local fake server: -PtebarBaseUrl=http://10.0.2.2:8899
             val override = providers.gradleProperty("tebarBaseUrl").orNull
