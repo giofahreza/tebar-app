@@ -50,7 +50,12 @@ import us.qif.contentai.tebar.resources.*
 import us.qif.contentai.tebar.state.ContentStateHolder
 
 @Composable
-internal fun CommentsScreen(content: ContentStateHolder, onComment: (String) -> Unit, refreshTick: Int) {
+internal fun CommentsScreen(
+    content: ContentStateHolder,
+    onComment: (String) -> Unit,
+    refreshTick: Int,
+    header: @Composable () -> Unit,
+) {
     val comments by content.comments.collectAsState()
     val accounts by content.accounts.collectAsState()
     val busy by content.busy.collectAsState()
@@ -79,6 +84,7 @@ internal fun CommentsScreen(content: ContentStateHolder, onComment: (String) -> 
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        item { header() }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(!done, { done = false }, { Text(stringResource(Res.string.filter_needs_reply)) })

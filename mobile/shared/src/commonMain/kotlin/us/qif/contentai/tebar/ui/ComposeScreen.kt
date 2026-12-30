@@ -116,6 +116,8 @@ internal fun ComposeScreen(compose: ComposeStateHolder, content: ContentStateHol
             TargetOptions(compose, target, account?.label() ?: target.platform)
         }
 
+        if (draft.ideaId != null) Hint(stringResource(Res.string.from_idea))
+
         ActionButton(
             stringResource(Res.string.add_media),
             !sending,
@@ -182,6 +184,8 @@ internal fun ComposeScreen(compose: ComposeStateHolder, content: ContentStateHol
 private fun TargetOptions(compose: ComposeStateHolder, target: TargetDraft, name: String) {
     val state by compose.state.collectAsState()
     val errors by compose.errors.collectAsState()
+    val busy by compose.busy.collectAsState()
+    val sending = "send" in busy
     val id = target.accountId
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -244,6 +248,9 @@ private fun TargetOptions(compose: ComposeStateHolder, target: TargetDraft, name
                 )
                 "x" -> Text(stringResource(Res.string.x_charge), style = MaterialTheme.typography.bodySmall)
             }
+            PostOptionsSection(target, enabled = !sending) { extras ->
+                compose.editTarget(id) { it.copy(extras = extras) }
+            }
         }
     }
 }
@@ -260,6 +267,7 @@ private fun DraftProblem.label(): String = stringResource(
         DraftProblem.PinterestBoard -> Res.string.problem_pinterest_board
         DraftProblem.PinterestPhoto -> Res.string.problem_pinterest_photo
         DraftProblem.TiktokPrivacy -> Res.string.problem_tiktok_privacy
+        DraftProblem.InvalidOption -> Res.string.problem_invalid_option
     },
 )
 

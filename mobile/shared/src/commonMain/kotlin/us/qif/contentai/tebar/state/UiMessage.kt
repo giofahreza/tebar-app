@@ -7,7 +7,7 @@ import us.qif.contentai.tebar.data.ReplyUnconfirmedException
 enum class MessageKey {
     RequestFailed, Offline, KeyInvalid, PlanRequired, ReadOnlyKey, Suspended, RateLimited,
     CredentialsStoreFailed, PostSent, PostUpdated, PostCanceled, RetryStarted, CacheCleared,
-    ReplySent, ReplyDelivered, ReplyNotDelivered, ReplyUnknown, PhotoTooLarge, ActionSaved,
+    ReplySent, PlanFeature, Saved, Deleted, LinkCopied, AddedToPost, ReplyDelivered, ReplyNotDelivered, ReplyUnknown, PhotoTooLarge, ActionSaved,
 }
 
 sealed interface UiMessage {
@@ -20,6 +20,7 @@ internal fun Throwable.toUiMessage(): UiMessage = when (this) {
     is ApiException -> when {
         status == 401 -> UiMessage.Localized(MessageKey.KeyInvalid)
         code == "plan_required" -> UiMessage.Localized(MessageKey.PlanRequired)
+        code == "plan_feature_unavailable" -> UiMessage.Localized(MessageKey.PlanFeature)
         code == "insufficient_scope" -> UiMessage.Localized(MessageKey.ReadOnlyKey)
         code == "account_suspended" -> UiMessage.Localized(MessageKey.Suspended)
         status == 429 -> UiMessage.Localized(MessageKey.RateLimited, (retryAfterSeconds ?: 60).toString())

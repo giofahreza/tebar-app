@@ -134,6 +134,132 @@ class TebarApi(
 
     suspend fun completeUpload(id: String): MediaDto = decode(send(HttpMethod.Post, "/v1/media/${id.path()}/complete"))
 
+    // region media library and ideas
+
+    suspend fun media(cursor: String?) = list(send(HttpMethod.Get, "/v1/media", listOf("cursor" to cursor, "limit" to "40")))
+
+    suspend fun mediaUsage(): JsonObject = obj(send(HttpMethod.Get, "/v1/media/usage"))
+
+    suspend fun deleteMedia(id: String) {
+        send(HttpMethod.Delete, "/v1/media/${id.path()}")
+    }
+
+    suspend fun ideaBoard(): JsonObject = obj(send(HttpMethod.Get, "/v1/ideas/board"))
+
+    suspend fun idea(id: String): JsonObject = obj(send(HttpMethod.Get, "/v1/ideas/${id.path()}"))
+
+    suspend fun createIdea(body: JsonObject): JsonObject = obj(send(HttpMethod.Post, "/v1/ideas", json = body.toString()))
+
+    suspend fun updateIdea(id: String, body: JsonObject): JsonObject =
+        obj(send(HttpMethod.Patch, "/v1/ideas/${id.path()}", json = body.toString()))
+
+    suspend fun deleteIdea(id: String) {
+        send(HttpMethod.Delete, "/v1/ideas/${id.path()}")
+    }
+
+    suspend fun createIdeaColumn(body: JsonObject) {
+        send(HttpMethod.Post, "/v1/idea-columns", json = body.toString())
+    }
+
+    suspend fun updateIdeaColumn(id: String, body: JsonObject) {
+        send(HttpMethod.Patch, "/v1/idea-columns/${id.path()}", json = body.toString())
+    }
+
+    suspend fun deleteIdeaColumn(id: String, moveTo: String?) {
+        send(HttpMethod.Delete, "/v1/idea-columns/${id.path()}", listOf("move_to" to moveTo))
+    }
+
+    // endregion
+
+    // region direct messages
+
+    suspend fun conversations(status: String, cursor: String?) = list(
+        send(HttpMethod.Get, "/v1/inbox/conversations", listOf("status" to status, "cursor" to cursor, "limit" to "30")),
+    )
+
+    suspend fun conversation(id: String): JsonObject = obj(send(HttpMethod.Get, "/v1/inbox/conversations/${id.path()}"))
+
+    suspend fun updateConversation(id: String, body: JsonObject): JsonObject =
+        obj(send(HttpMethod.Patch, "/v1/inbox/conversations/${id.path()}", json = body.toString()))
+
+    suspend fun messages(conversationId: String, cursor: String?) = list(
+        send(
+            HttpMethod.Get,
+            "/v1/inbox/conversations/${conversationId.path()}/messages",
+            listOf("cursor" to cursor, "limit" to "50"),
+        ),
+    )
+
+    suspend fun sendMessage(conversationId: String, body: String, idempotencyKey: String): List<JsonObject> = list(
+        send(
+            HttpMethod.Post,
+            "/v1/inbox/conversations/${conversationId.path()}/messages",
+            json = body,
+            headers = mapOf("Idempotency-Key" to idempotencyKey),
+        ),
+    ).first
+
+    suspend fun savedReplies(): List<JsonObject> = list(send(HttpMethod.Get, "/v1/inbox/saved-replies")).first
+
+    suspend fun createSavedReply(body: JsonObject) {
+        send(HttpMethod.Post, "/v1/inbox/saved-replies", json = body.toString())
+    }
+
+    suspend fun updateSavedReply(id: String, body: JsonObject) {
+        send(HttpMethod.Put, "/v1/inbox/saved-replies/${id.path()}", json = body.toString())
+    }
+
+    suspend fun deleteSavedReply(id: String) {
+        send(HttpMethod.Delete, "/v1/inbox/saved-replies/${id.path()}")
+    }
+
+    // endregion
+
+    // region statistics, automations and short links
+
+    suspend fun insightsSummary(accountIds: List<String>, from: String, to: String, zone: String): JsonObject = obj(
+        send(
+            HttpMethod.Get,
+            "/v1/insights/summary",
+            listOf("account_ids" to accountIds.joinToString(","), "from" to from, "to" to to, "tz" to zone),
+        ),
+    )
+
+    suspend fun postInsights(accountId: String, from: String, to: String, zone: String): JsonObject = obj(
+        send(HttpMethod.Get, "/v1/accounts/${accountId.path()}/post-insights", listOf("from" to from, "to" to to, "tz" to zone)),
+    )
+
+    suspend fun automations(): List<JsonObject> = list(send(HttpMethod.Get, "/v1/automations")).first
+
+    suspend fun createAutomation(body: JsonObject): JsonObject =
+        obj(send(HttpMethod.Post, "/v1/automations", json = body.toString()))
+
+    suspend fun updateAutomation(id: String, body: JsonObject): JsonObject =
+        obj(send(HttpMethod.Patch, "/v1/automations/${id.path()}", json = body.toString()))
+
+    suspend fun deleteAutomation(id: String) {
+        send(HttpMethod.Delete, "/v1/automations/${id.path()}")
+    }
+
+    suspend fun automationRuns(id: String, cursor: String?) =
+        list(send(HttpMethod.Get, "/v1/automations/${id.path()}/runs", listOf("cursor" to cursor, "limit" to "30")))
+
+    suspend fun links(cursor: String?) = list(send(HttpMethod.Get, "/v1/links", listOf("cursor" to cursor, "limit" to "20")))
+
+    suspend fun createLink(body: String, idempotencyKey: String): JsonObject =
+        obj(send(HttpMethod.Post, "/v1/links", json = body, headers = mapOf("Idempotency-Key" to idempotencyKey)))
+
+    suspend fun updateLink(id: String, body: JsonObject): JsonObject =
+        obj(send(HttpMethod.Patch, "/v1/links/${id.path()}", json = body.toString()))
+
+    suspend fun deleteLink(id: String) {
+        send(HttpMethod.Delete, "/v1/links/${id.path()}")
+    }
+
+    suspend fun linkStats(id: String): JsonObject = obj(send(HttpMethod.Get, "/v1/links/${id.path()}/stats"))
+
+    // endregion
+
     private suspend fun commentAction(id: String, action: String, body: JsonObjectBuilder.() -> Unit): Response =
         send(HttpMethod.Post, "/v1/comments/${id.path()}/$action", json = buildJsonObject(body).toString())
 

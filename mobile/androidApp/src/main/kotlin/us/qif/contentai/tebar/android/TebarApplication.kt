@@ -11,14 +11,19 @@ import us.qif.contentai.tebar.RoomStore
 import us.qif.contentai.tebar.state.AppGraph
 
 class TebarApplication : Application() {
+    // Shared with the background check, so there is one database and one key store.
+    val credentials by lazy { AndroidCredentialStore(this) }
+    val store by lazy { RoomStore(this) }
+
     val graph: AppGraph by lazy {
         AppGraph(
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-            credentials = AndroidCredentialStore(this),
-            store = RoomStore(this),
+            credentials = credentials,
+            store = store,
             files = AndroidMediaFiles(this),
             baseUrl = BuildConfig.API_BASE_URL,
             engine = { OkHttp.create() },
+            scheduler = WorkScheduler(this),
         )
     }
 }

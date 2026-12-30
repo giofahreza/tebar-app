@@ -10,11 +10,14 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import us.qif.contentai.tebar.data.AccountRow
 import us.qif.contentai.tebar.data.CommentRow
+import us.qif.contentai.tebar.data.ItemRow
 import us.qif.contentai.tebar.data.LocalStore
 import us.qif.contentai.tebar.data.PostRow
 
@@ -40,6 +43,16 @@ internal data class CommentEntity(
     val fetchedAt: Long,
 )
 
+@Entity(tableName = "item", primaryKeys = ["kind", "id"])
+internal data class ItemEntity(
+    val kind: String,
+    val id: String,
+    val json: String,
+    val parent: String,
+    val position: Long,
+    val fetchedAt: Long,
+)
+
 @Entity(tableName = "meta")
 internal data class MetaEntity(@PrimaryKey val key: String, val value: String)
 
@@ -54,6 +67,20 @@ internal interface CacheDao {
     @Query("SELECT * FROM post") suspend fun postSnapshot(): List<PostEntity>
     @Query("SELECT * FROM comment") suspend fun commentSnapshot(): List<CommentEntity>
     @Query("SELECT value FROM meta WHERE `key` = :key") suspend fun getMeta(key: String): String?
+
+    @Query("SELECT * FROM item WHERE kind = :kind AND parent = :parent ORDER BY position, id")
+    fun items(kind: String, parent: String): Flow<List<ItemEntity>>
+    @Query("SELECT * FROM item WHERE kind = :kind") suspend fun itemSnapshot(kind: String): List<ItemEntity>
+    @Upsert suspend fun upsertItems(rows: List<ItemEntity>)
+    @Query("DELETE FROM item WHERE kind = :kind AND parent = :parent") suspend fun clearParent(kind: String, parent: String)
+    @Query("DELETE FROM item WHERE kind = :kind AND id IN (:ids)") suspend fun deleteItems(kind: String, ids: List<String>)
+    @Query("DELETE FROM item") suspend fun clearItems()
+
+    @Transaction
+    suspend fun replaceItems(kind: String, parent: String, rows: List<ItemEntity>) {
+        clearParent(kind, parent)
+        upsertItems(rows)
+    }
 
     @Upsert suspend fun upsertAccounts(rows: List<AccountEntity>)
     @Upsert suspend fun upsertPosts(rows: List<PostEntity>)
@@ -80,17 +107,28 @@ internal interface CacheDao {
         clearAccounts()
         clearPosts()
         clearComments()
+        clearItems()
         if (everything) clearMeta() else clearSyncMeta()
     }
 }
 
 @Database(
-    entities = [AccountEntity::class, PostEntity::class, CommentEntity::class, MetaEntity::class],
-    version = 1,
+    entities = [AccountEntity::class, PostEntity::class, CommentEntity::class, MetaEntity::class, ItemEntity::class],
+    version = 2,
     exportSchema = false,
 )
 internal abstract class CacheDatabase : RoomDatabase() {
     abstract fun dao(): CacheDao
+}
+
+/** Version 2 added the table for the later phases. The other tables are untouched. */
+private val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `item` (`kind` TEXT NOT NULL, `id` TEXT NOT NULL, `json` TEXT NOT NULL, " +
+                "`parent` TEXT NOT NULL, `position` INTEGER NOT NULL, `fetchedAt` INTEGER NOT NULL, PRIMARY KEY(`kind`, `id`))",
+        )
+    }
 }
 
 /** SQLite limits how many values one statement may bind. */
@@ -98,8 +136,8 @@ private const val DELETE_BATCH = 500
 
 class RoomStore(context: Context) : LocalStore {
     private val dao = Room.databaseBuilder(context, CacheDatabase::class.java, "tebar-cache.db")
-        // Version 1 has nothing to migrate from. Add a Migration before changing the schema:
-        // dropping the database would lose the unsent post and its idempotency key.
+        // Always migrate: dropping the database would lose the unsent post and its idempotency key.
+        .addMigrations(MIGRATION_1_2)
         .build()
         .dao()
 
@@ -130,6 +168,17 @@ class RoomStore(context: Context) : LocalStore {
         ids.chunked(DELETE_BATCH).forEach { dao.deleteComments(it) }
     }
 
+    override fun items(kind: String, parent: String) =
+        dao.items(kind, parent).map { rows -> rows.map { it.toRow() } }.distinctUntilChanged()
+    override suspend fun itemSnapshot(kind: String) = dao.itemSnapshot(kind).map { it.toRow() }
+    override suspend fun upsertItems(rows: List<ItemRow>) = dao.upsertItems(rows.map { it.toEntity() })
+    override suspend fun replaceItems(kind: String, parent: String, rows: List<ItemRow>) =
+        dao.replaceItems(kind, parent, rows.map { it.toEntity() })
+
+    override suspend fun deleteItems(kind: String, ids: List<String>) {
+        ids.chunked(DELETE_BATCH).forEach { dao.deleteItems(kind, it) }
+    }
+
     override suspend fun getMeta(key: String) = dao.getMeta(key)
 
     override suspend fun setMeta(key: String, value: String?) {
@@ -138,6 +187,8 @@ class RoomStore(context: Context) : LocalStore {
 
     override suspend fun clear(everything: Boolean) = dao.clear(everything)
 
+    private fun ItemEntity.toRow() = ItemRow(kind, id, json, parent, position, fetchedAt)
+    private fun ItemRow.toEntity() = ItemEntity(kind, id, json, parent, position, fetchedAt)
     private fun PostEntity.toRow() = PostRow(id, json, status, effectiveAt, fetchedAt)
     private fun CommentEntity.toRow() = CommentRow(id, accountId, json, replyStatus, commentedAt, fetchedAt)
 }

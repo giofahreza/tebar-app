@@ -30,6 +30,10 @@ class ActionRunner(
     private val messageChannel = Channel<UiMessage>(Channel.BUFFERED)
     val messages = messageChannel.receiveAsFlow()
 
+    fun notify(message: MessageKey) {
+        messageChannel.trySend(UiMessage.Localized(message))
+    }
+
     fun run(key: String, success: MessageKey? = null, notify: Boolean = true, block: suspend () -> Unit) {
         if (key in running.getAndUpdate { it + key }) return
         scope.launch {

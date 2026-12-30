@@ -12,6 +12,8 @@ data class TargetDraft(
     val youtubeMadeForKids: Boolean? = null,
     val pinterestBoardId: String = "",
     val tiktokPrivacy: String = "",
+    /** Optional settings by [PostOption] key. */
+    val extras: Map<String, String> = emptyMap(),
 )
 
 @Serializable
@@ -37,8 +39,10 @@ data class ComposeDraft(
     val scheduledAt: String? = null,
     val idempotencyKey: String? = null,
     val idempotencyBody: String? = null,
+    /** The idea this post is written from. */
+    val ideaId: String? = null,
 ) {
     val isBlank: Boolean get() = content.isBlank() && media.isEmpty() && targets.isEmpty()
 }
 
-enum class DraftProblem { NoAccount, Empty, NoTime, PastTime, YoutubeTitle, YoutubeKids, PinterestBoard, PinterestPhoto, TiktokPrivacy }
+enum class DraftProblem { NoAccount, Empty, NoTime, PastTime, YoutubeTitle, YoutubeKids, PinterestBoard, PinterestPhoto, TiktokPrivacy, InvalidOption }

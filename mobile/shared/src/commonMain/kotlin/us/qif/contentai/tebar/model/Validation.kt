@@ -10,6 +10,7 @@ fun ComposeDraft.problems(now: Instant): List<DraftProblem> = buildList {
         val at = scheduledAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
         if (at == null) add(DraftProblem.NoTime) else if (at <= now) add(DraftProblem.PastTime)
     }
+    if (targets.any { it.hasInvalidOption() }) add(DraftProblem.InvalidOption)
     targets.forEach { target ->
         when (target.platform) {
             "youtube" -> {

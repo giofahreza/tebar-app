@@ -17,6 +17,8 @@ import us.qif.contentai.tebar.model.Account
 import us.qif.contentai.tebar.model.ComposeDraft
 import us.qif.contentai.tebar.model.DraftMedia
 import us.qif.contentai.tebar.model.DraftProblem
+import us.qif.contentai.tebar.model.Idea
+import us.qif.contentai.tebar.model.MediaItem
 import us.qif.contentai.tebar.model.PickedMedia
 import us.qif.contentai.tebar.model.TargetDraft
 import us.qif.contentai.tebar.model.needsTiktokPrivacy
@@ -86,6 +88,29 @@ class ComposeStateHolder(
         draft.copy(media = draft.media + items.map { DraftMedia(it.path, it.name, it.mimeType, it.size) })
     }
 
+    /** Media already on Tebar is not uploaded again. */
+    fun addUploaded(mediaId: String, name: String, mimeType: String) = edit { draft ->
+        if (draft.media.any { it.mediaId == mediaId }) {
+            draft
+        } else {
+            draft.copy(media = draft.media + DraftMedia("library:$mediaId", name, mimeType, 0, mediaId))
+        }
+    }
+
+    fun addFromLibrary(item: MediaItem) {
+        addUploaded(item.id, item.name, item.mimeType)
+        runner.notify(MessageKey.AddedToPost)
+    }
+
+    /** Replaces the unsent post with one written from an idea. */
+    fun startFromIdea(idea: Idea) {
+        if (sending) return
+        edit { ComposeDraft(content = idea.text, ideaId = idea.id) }
+        idea.media.filterNot { it.removed }.forEachIndexed { index, media ->
+            addUploaded(media.id, "idea-${index + 1}", if (media.isVideo) "video/mp4" else "image/jpeg")
+        }
+    }
+
     fun removeMedia(path: String) = edit { draft -> draft.copy(media = draft.media.filterNot { it.path == path }) }
 
     fun loadPlatformOptions(target: TargetDraft) {
@@ -119,7 +144,7 @@ class ComposeStateHolder(
     fun send(onSent: () -> Unit) {
         val draft = state.value.draft
         val problems = draft.problems(Clock.System.now()).toMutableList()
-        if (draft.targets.any { it.platform == "tiktok" && it.tiktokPrivacy.isBlank() && draft.needsTiktokPrivacy(state.value.tiktok[it.accountId]?.publicOnly == true) }) {
+        if (draft.targets.any { it.platform == "tiktok" && it.tiktokPrivacy.isBlank() && it.extras["post_mode"] != "draft" && draft.needsTiktokPrivacy(state.value.tiktok[it.accountId]?.publicOnly == true) }) {
             problems += DraftProblem.TiktokPrivacy
         }
         mutableState.update { it.copy(problems = problems) }

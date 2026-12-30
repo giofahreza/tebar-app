@@ -1,6 +1,6 @@
 # Tebar Mobile Client: Design
 
-Status: **version 1 implemented** in `../mobile` (Android). Written 30 December 2026. Section 13 lists where the app differs from this plan.
+Status: **version 1 and phases 2–4 implemented** in `../mobile` (Android). Written 30 December 2026. Sections 13 and 14 list where the app differs from this plan.
 
 A Kotlin mobile client for the [Tebar REST API](https://docs.tebar.app/api) that keeps data cached on the phone. It is an unofficial client: each user signs in with their own Tebar account.
 
@@ -208,6 +208,7 @@ Each row keeps the server's JSON plus the few columns the sync rules need.
 | `post` | `id` | `json`, `status`, `effectiveAt`, `fetchedAt` |
 | `comment` | `id` | `json`, `accountId`, `replyStatus`, `commentedAt`, `fetchedAt` |
 | `meta` | `key` | `value`: signed-in user, scopes, the unsent post, counts, last sync times |
+| `item` (phases 2–4) | `kind`, `id` | `json`, `parent`, `position`, `fetchedAt`: media, ideas, messages, saved replies, statistics, automations, links |
 
 The unsent post (one at a time) is local only and holds its media paths, uploaded media ids and idempotency key.
 
@@ -467,3 +468,38 @@ The rate limit is 60 requests a minute plus 5 per active social account, shared 
 | 5. Comment reply appears on the platform | **Not yet tested.** The connected accounts had no comments. LinkedIn personal profiles provide none, so this needs a comment on a TikTok post. |
 
 The posting quota endpoint answers `422 not_supported` for LinkedIn and TikTok. Video upload and publishing were not tried on the real service.
+
+## 14. Phases 2–4 as built
+
+All four phases share the rules of version 1: screens read the cache, writes go to the API and then the cache, and a failed or partial refresh deletes nothing. The database moved to version 2 with a migration that only adds the `item` table, so an unsent post survives the update.
+
+| Phase | Built |
+|---|---|
+| 2 | Optional notifications for new comments and failed posts (off by default, in Settings); media library with "Add to post"; ideas board with "Write post" |
+| 3 | DMs behind a "Messages" switch on Comments (read, reply, open or done); saved replies, also pickable while replying |
+| 4 | Statistics; automations (list, on/off, create, edit, delete, recent runs); short links with clicks; optional posting settings per platform under "More options" |
+
+New pages open from: Ideas and Media from the Posts top bar; Statistics from the Home top bar; Saved replies, Automations and Short links from Settings.
+
+### Limits
+
+| Area | Limit |
+|---|---|
+| Notifications | Android runs the check about every 15 minutes and may delay it. New comments are found by a rise in the open count, so one new comment and one handled between two checks go unnoticed. Partly failed posts count as failed. The first check only sets the starting point. Notifications show counts, never comment text. |
+| DMs | Text only. Attachments are named, not shown or sent. |
+| Comment replies with media (Threads) | Not built |
+| Automations | The editor changes text messages and public replies only. Cards, buttons, follow gates and post-specific scopes set on the web are kept but cannot be edited. |
+| Posting options | The common ones. Cover images, music, LinkedIn documents and other rarer fields are not built. |
+| Plans | DMs, automations and links may need a paid plan. The app shows a message when Tebar refuses. |
+| Sign-in | API key only. OAuth needs a registered test client. |
+| Section 13 items | Draft saving and posting quota are still not built. |
+
+### Verification
+
+| Check | Result |
+|---|---|
+| Unit tests | 32 pass |
+| Debug APK | Builds |
+| Screens | Clicked through on a desktop rendering of the shared UI against a fake server |
+| Real service | Read endpoints only, on an account with empty inbox, automations, saved replies and links, so response shapes for those come from the spec. **No write from phases 2–4 was tried.** |
+| Android device or emulator | **Not run.** Notifications, the permission prompt, the background worker and the database migration are untested. |

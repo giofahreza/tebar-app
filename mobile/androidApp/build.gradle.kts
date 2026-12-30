@@ -37,6 +37,7 @@ android {
 dependencies {
     implementation(project(":shared"))
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.work.runtime)
     implementation(libs.ktor.client.okhttp)
     implementation(libs.kotlinx.coroutines.core)
 }

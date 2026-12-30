@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import us.qif.contentai.tebar.data.AccountRow
 import us.qif.contentai.tebar.data.CommentRow
+import us.qif.contentai.tebar.data.ItemRow
 import us.qif.contentai.tebar.data.LocalStore
 import us.qif.contentai.tebar.data.MediaFiles
 import us.qif.contentai.tebar.data.PostRow
@@ -27,6 +28,19 @@ internal class FakeStore : LocalStore {
     private val postRows = MutableStateFlow(emptyMap<String, PostRow>())
     private val commentRows = MutableStateFlow(emptyMap<String, CommentRow>())
     private val values = MutableStateFlow(emptyMap<String, String>())
+
+    private val itemRows = MutableStateFlow(emptyMap<Pair<String, String>, ItemRow>())
+
+    override fun items(kind: String, parent: String) = itemRows.map { rows ->
+        rows.values.filter { it.kind == kind && it.parent == parent }.sortedWith(compareBy({ it.position }, { it.id }))
+    }
+    override suspend fun itemSnapshot(kind: String) = itemRows.value.values.filter { it.kind == kind }
+    override suspend fun upsertItems(rows: List<ItemRow>) { itemRows.value += rows.associateBy { it.kind to it.id } }
+    override suspend fun replaceItems(kind: String, parent: String, rows: List<ItemRow>) {
+        itemRows.value = itemRows.value.filterValues { it.kind != kind || it.parent != parent } +
+            rows.associateBy { it.kind to it.id }
+    }
+    override suspend fun deleteItems(kind: String, ids: List<String>) { itemRows.value -= ids.map { kind to it }.toSet() }
 
     override fun accounts() = accountRows.map { it.values.toList() }
     override fun posts() = postRows.map { it.values.toList() }
@@ -48,6 +62,7 @@ internal class FakeStore : LocalStore {
         accountRows.value = emptyMap()
         postRows.value = emptyMap()
         commentRows.value = emptyMap()
+        itemRows.value = emptyMap()
         values.value = if (everything) emptyMap() else values.value.filterKeys { !it.startsWith("sync:") && !it.startsWith("count:") }
     }
 }
