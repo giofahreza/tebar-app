@@ -35,10 +35,12 @@ class ApiException(
 internal val tebarJson = Json { ignoreUnknownKeys = true; explicitNulls = false }
 
 class TebarApi(
-    private val apiKey: String,
+    private val auth: ApiAuth,
     private val baseUrl: String,
     engine: HttpClientEngine,
 ) {
+    constructor(apiKey: String, baseUrl: String, engine: HttpClientEngine) : this(KeyAuth(apiKey), baseUrl, engine)
+
     private val client = HttpClient(engine) {
         expectSuccess = false
         // Never forward the key to another host.
@@ -91,6 +93,16 @@ class TebarApi(
 
     suspend fun reply(id: String, text: String): JsonObject = obj(commentAction(id, "reply") { put("text", text) })
 
+    /** A reply with files is only queued (202): the answer is the queued reply, not the comment. */
+    suspend fun replyWithMedia(id: String, text: String, mediaIds: List<String>): JsonObject = obj(
+        commentAction(id, "reply") {
+            if (text.isNotEmpty()) put("text", text)
+            putJsonArray("media_ids") { mediaIds.forEach { add(it) } }
+        },
+    )
+
+    suspend fun queuedReply(id: String): JsonObject = obj(send(HttpMethod.Get, "/v1/replies/${id.path()}"))
+
     suspend fun setReplyStatus(id: String, status: String): JsonObject = obj(
         send(HttpMethod.Patch, "/v1/comments/${id.path()}", json = buildJsonObject { put("reply_status", status) }.toString()),
     )
@@ -110,6 +122,15 @@ class TebarApi(
         val items = (root as? JsonObject)?.get("data") ?: root
         return items.jsonArray.map { tebarJson.decodeFromJsonElement(BoardDto.serializer(), it) }
     }
+
+    /** Popular tracks a TikTok business account may use. */
+    suspend fun tiktokMusic(accountId: String, query: String): List<JsonObject> = list(
+        send(HttpMethod.Get, "/v1/accounts/${accountId.path()}/tiktok/music", listOf("q" to query.ifBlank { null })),
+    ).first
+
+    /** "Posts used and allowed in the last 24 hours"; the spec gives no field names. */
+    suspend fun publishingLimit(accountId: String): JsonObject =
+        obj(send(HttpMethod.Get, "/v1/accounts/${accountId.path()}/publishing-limit"))
 
     /** Untyped in the OpenAPI spec, so the caller reads it leniently. */
     suspend fun tiktokCreatorInfo(accountId: String): JsonObject =
@@ -199,6 +220,8 @@ class TebarApi(
         ),
     ).first
 
+    suspend fun retryMessage(id: String): JsonObject = obj(send(HttpMethod.Post, "/v1/inbox/messages/${id.path()}/retry"))
+
     suspend fun savedReplies(): List<JsonObject> = list(send(HttpMethod.Get, "/v1/inbox/saved-replies")).first
 
     suspend fun createSavedReply(body: JsonObject) {
@@ -227,6 +250,10 @@ class TebarApi(
 
     suspend fun postInsights(accountId: String, from: String, to: String, zone: String): JsonObject = obj(
         send(HttpMethod.Get, "/v1/accounts/${accountId.path()}/post-insights", listOf("from" to from, "to" to to, "tz" to zone)),
+    )
+
+    suspend fun platformPosts(accountId: String, cursor: String?) = list(
+        send(HttpMethod.Get, "/v1/accounts/${accountId.path()}/posts", listOf("cursor" to cursor, "limit" to "30")),
     )
 
     suspend fun automations(): List<JsonObject> = list(send(HttpMethod.Get, "/v1/automations")).first
@@ -274,14 +301,18 @@ class TebarApi(
         bytesType: ContentType? = null,
         headers: Map<String, String> = emptyMap(),
     ): Response {
-        val response = client.request(baseUrl + path) {
+        suspend fun attempt(token: String) = client.request(baseUrl + path) {
             this.method = method
-            header(HttpHeaders.Authorization, "Bearer $apiKey")
+            header(HttpHeaders.Authorization, "Bearer $token")
             headers.forEach { (name, value) -> header(name, value) }
             query.forEach { (name, value) -> if (value != null) parameter(name, value) }
             if (json != null) setBody(TextContent(json, ContentType.Application.Json))
             if (bytes != null) setBody(ByteArrayContent(bytes, bytesType))
         }
+        val used = auth.token()
+        var response = attempt(used)
+        // An expired OAuth token is renewed once; the refused call changed nothing.
+        if (response.status.value == 401 && auth.renew(used)) response = attempt(auth.token())
         val body = response.bodyAsText()
         val status = response.status.value
         if (status !in 200..299) {

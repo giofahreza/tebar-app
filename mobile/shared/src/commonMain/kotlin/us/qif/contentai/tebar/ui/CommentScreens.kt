@@ -48,6 +48,7 @@ import us.qif.contentai.tebar.model.Comment
 import us.qif.contentai.tebar.model.ReplyStatus
 import us.qif.contentai.tebar.resources.*
 import us.qif.contentai.tebar.state.ContentStateHolder
+import us.qif.contentai.tebar.state.LibraryStateHolder
 
 @Composable
 internal fun CommentsScreen(
@@ -159,7 +160,12 @@ private fun CommentCard(comment: Comment, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun CommentDetailScreen(content: ContentStateHolder, commentId: String, onOpenUrl: (String) -> Unit) {
+internal fun CommentDetailScreen(
+    content: ContentStateHolder,
+    library: LibraryStateHolder,
+    commentId: String,
+    onOpenUrl: (String) -> Unit,
+) {
     val comments by content.comments.collectAsState()
     val canWrite by content.canWrite.collectAsState()
     val busy by content.busy.collectAsState()
@@ -226,10 +232,21 @@ internal fun CommentDetailScreen(content: ContentStateHolder, commentId: String,
             minLines = 2,
             enabled = !working,
         )
+        val attached by library.attached.collectAsState()
+        val files = attached[key].orEmpty()
+        // Only Threads takes files in a reply.
+        if (comment.platform == "threads") {
+            AttachSection(library, key, !working, stringResource(Res.string.attach_media))
+        }
         ActionButton(
             stringResource(Res.string.send_reply),
-            !working && reply.isNotBlank(),
-            { content.reply(commentId, reply) { reply = "" } },
+            !working && (reply.isNotBlank() || files.isNotEmpty()) && "attach:$key" !in busy + library.busy.value,
+            {
+                content.reply(commentId, reply, files.map { it.id }) {
+                    reply = ""
+                    library.clearAttachments(key)
+                }
+            },
             Icons.AutoMirrored.Filled.Send,
             loading = working,
         )

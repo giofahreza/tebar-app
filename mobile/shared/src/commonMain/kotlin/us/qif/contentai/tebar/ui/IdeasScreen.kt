@@ -83,6 +83,7 @@ internal fun IdeasScreen(
         library.whenComplete(idea) { if (hasUnsentPost()) replacing = it else onWritePost(it) }
     }
 
+    val mayDelete = LocalCanDelete.current
     ScreenList(working, errors["ideas"], { library.refreshBoard(true) }, updatedAt, showUpdated = true) {
         if (column != null) {
             item {
@@ -98,6 +99,9 @@ internal fun IdeasScreen(
                         )
                     }
                 }
+            }
+            if (!canWrite && mayDelete && columns.size > 1) {
+                item { IconTextButton(stringResource(Res.string.column_delete), Icons.Filled.Delete, { deletingColumn = true }) }
             }
             if (canWrite) {
                 item {
@@ -241,6 +245,10 @@ private fun IdeaCard(
                 }
             }
             if (idea.usedInPosts > 0) Hint(stringResource(Res.string.media_used, idea.usedInPosts))
+            val mayDelete = LocalCanDelete.current
+            if (!canWrite && mayDelete) {
+                IconTextButton(stringResource(Res.string.delete), Icons.Filled.Delete, onDelete)
+            }
             if (canWrite) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconTextButton(stringResource(Res.string.idea_write_post), Icons.AutoMirrored.Filled.Send, onWrite)

@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -104,8 +106,11 @@ class InboxRepository internal constructor(
      * even after the app was closed, cannot deliver it twice.
      */
     @OptIn(ExperimentalUuidApi::class)
-    suspend fun send(conversationId: String, text: String): Unit = sendMutex.withLock {
-        val body = buildJsonObject { put("text", text) }.toString()
+    suspend fun send(conversationId: String, text: String, mediaIds: List<String> = emptyList()): Unit = sendMutex.withLock {
+        val body = buildJsonObject {
+            if (text.isNotEmpty()) put("text", text)
+            if (mediaIds.isNotEmpty()) putJsonArray("media_ids") { mediaIds.forEach { add(it) } }
+        }.toString()
         val slot = "dm_pending:$conversationId"
         val saved = cache.store.getMeta(slot)?.takeIf { it.substringAfter('\n') == body }
         val key = saved?.substringBefore('\n') ?: Uuid.random().toString()
@@ -125,6 +130,10 @@ class InboxRepository internal constructor(
         cache.store.upsertItems(messageRows(conversationId, sent))
         cache.store.setMeta(slot, null)
     }
+
+    /** Sends a failed message again. The API allows this only for failed or unknown ones. */
+    suspend fun retry(conversationId: String, messageId: String) =
+        cache.store.upsertItems(messageRows(conversationId, listOf(api.retryMessage(messageId))))
 
     suspend fun refreshSavedReplies(force: Boolean, maxAge: Duration) =
         gate.sync("saved_replies", maxAge, force) { loadSavedReplies() }

@@ -63,7 +63,11 @@ data class Automation(
     val skipped: Long,
     val failed: Long,
     val clicked: Long,
+    val oncePerPerson: Boolean = true,
 )
+
+/** A post on the platform an automation can watch. */
+data class PlatformPost(val id: String, val text: String)
 
 data class AutomationRun(
     val id: String,

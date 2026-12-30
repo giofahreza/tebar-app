@@ -22,15 +22,23 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import us.qif.contentai.tebar.model.Account
+import us.qif.contentai.tebar.model.MusicTrack
+import us.qif.contentai.tebar.model.OutgoingFile
+import us.qif.contentai.tebar.model.PickedMedia
 import us.qif.contentai.tebar.model.Comment
 import us.qif.contentai.tebar.model.ComposeDraft
 import us.qif.contentai.tebar.model.Post
+import us.qif.contentai.tebar.model.Quota
+import us.qif.contentai.tebar.model.parseQuota
 import us.qif.contentai.tebar.model.PostStatus
 import us.qif.contentai.tebar.model.SendMode
 import us.qif.contentai.tebar.model.TargetDraft
 import us.qif.contentai.tebar.model.extraOptions
 
 /** The reply request got no answer; [delivered] says whether the reply showed up on recheck (null: could not check). */
+/** Tebar gave up on a queued reply: nothing was posted. */
+class ReplyFailedException(val reason: String) : Exception("Reply failed")
+
 class ReplyUnconfirmedException(val delivered: Boolean?) : Exception()
 
 data class PostEdit(
@@ -42,6 +50,7 @@ data class PostEdit(
 
 private const val PHOTO_LIMIT_BYTES = 8L * 1024 * 1024
 private const val MAX_PAGES = 20
+private const val REPLY_POLLS = 24
 private val YOUTUBE_RETENTION = 30.days
 
 /**
@@ -280,6 +289,20 @@ class TebarRepository(
 
     suspend fun tiktokCreatorInfo(accountId: String) = api.tiktokCreatorInfo(accountId)
 
+    suspend fun tiktokMusic(accountId: String, query: String): List<MusicTrack> =
+        api.tiktokMusic(accountId, query).mapNotNull { json ->
+            val id = json.str("id") ?: return@mapNotNull null
+            MusicTrack(id, json.str("title").orEmpty(), json.str("artist").orEmpty())
+        }
+
+    /** null when the platform has no quota to report. */
+    suspend fun publishingQuota(accountId: String): Quota? = try {
+        parseQuota(api.publishingLimit(accountId))
+    } catch (error: ApiException) {
+        if (error.code != "not_supported") throw error
+        null
+    }
+
     /**
      * Uploads what is not uploaded yet and creates the post. The idempotency key is
      * saved with the exact body before sending, so trying again cannot post twice.
@@ -374,6 +397,34 @@ class TebarRepository(
             throw ReplyUnconfirmedException(wasDelivered(commentId, text))
         }
         saveComments(listOf(updated))
+    }
+
+    /** Uploads a file picked on the phone for a reply or a message. */
+    suspend fun uploadAttachment(picked: PickedMedia): OutgoingFile {
+        val id = upload(picked.path, picked.name, picked.mimeType, picked.size)
+        return OutgoingFile(id, picked.name, picked.mimeType.startsWith("video/"))
+    }
+
+    /**
+     * Tebar queues a reply with files and posts it later. Sending the same text and files
+     * again within ten minutes returns the queued one, so it is not posted twice.
+     * Returns false while it is still on its way.
+     */
+    suspend fun replyWithMedia(commentId: String, text: String, mediaIds: List<String>): Boolean {
+        var reply = api.replyWithMedia(commentId, text, mediaIds)
+        var attempts = 0
+        while (reply.str("status") in setOf("pending", "sending") && attempts++ < REPLY_POLLS) {
+            delay(5_000)
+            reply = api.queuedReply(checkNotNull(reply.str("id")))
+        }
+        return when (reply.str("status")) {
+            "sent" -> {
+                recheckComment(commentId)
+                true
+            }
+            "failed" -> throw ReplyFailedException(reply.str("error_message").orEmpty())
+            else -> false
+        }
     }
 
     private suspend fun wasDelivered(commentId: String, text: String): Boolean? = try {

@@ -1,6 +1,11 @@
 package us.qif.contentai.tebar.state
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import us.qif.contentai.tebar.model.PlatformPost
 import kotlinx.datetime.TimeZone
 import us.qif.contentai.tebar.data.GrowthRepository
 import us.qif.contentai.tebar.model.AutomationDraft
@@ -42,6 +47,15 @@ class GrowthStateHolder(
             repository.saveAutomation(id, draft)
             onDone()
         }
+
+    private val found = MutableStateFlow(emptyMap<String, List<PlatformPost>>())
+    /** Posts that can be watched, per account. */
+    val platformPosts: StateFlow<Map<String, List<PlatformPost>>> = found.asStateFlow()
+
+    fun loadPlatformPosts(accountId: String) = runner.run("posts-of:$accountId", notify = false) {
+        val posts = repository.platformPosts(accountId)
+        found.update { it + (accountId to posts) }
+    }
 
     fun setAutomationEnabled(id: String, enabled: Boolean) =
         runner.run("automation:$id", MessageKey.ActionSaved) { repository.setAutomationEnabled(id, enabled) }

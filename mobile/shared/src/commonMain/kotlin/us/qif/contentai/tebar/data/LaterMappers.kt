@@ -152,6 +152,7 @@ internal fun JsonObject.toAutomation() = Automation(
     skipped = long("stats", "skipped") ?: 0,
     failed = long("stats", "failed") ?: 0,
     clicked = long("stats", "clicked") ?: 0,
+        oncePerPerson = str("once_per_person") != "false",
 )
 
 internal fun JsonObject.toAutomationRun() = AutomationRun(

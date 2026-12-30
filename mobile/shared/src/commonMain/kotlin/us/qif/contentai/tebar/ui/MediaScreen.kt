@@ -97,18 +97,21 @@ internal fun MediaScreen(
                             }
                         }
                     }
-                    if (canWrite) {
+                    val canDelete = LocalCanDelete.current
+                    if (canWrite || canDelete) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (item.ready) {
+                            if (canWrite && item.ready) {
                                 ActionButton(stringResource(Res.string.media_add_to_post), true, { onUse(item) }, Icons.Filled.Add)
                             }
-                            ActionButton(
-                                stringResource(Res.string.delete),
-                                "media:${item.id}" !in busy,
-                                { deleting = item },
-                                Icons.Filled.Delete,
-                                outlined = true,
-                            )
+                            if (canDelete) {
+                                ActionButton(
+                                    stringResource(Res.string.delete),
+                                    "media:${item.id}" !in busy,
+                                    { deleting = item },
+                                    Icons.Filled.Delete,
+                                    outlined = true,
+                                )
+                            }
                         }
                     }
                 }

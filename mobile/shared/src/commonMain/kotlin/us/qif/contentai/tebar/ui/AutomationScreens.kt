@@ -45,6 +45,7 @@ import us.qif.contentai.tebar.model.AutomationProblem
 import us.qif.contentai.tebar.model.problems
 import us.qif.contentai.tebar.model.toDraft
 import us.qif.contentai.tebar.state.GrowthStateHolder
+import us.qif.contentai.tebar.state.LibraryStateHolder
 
 @Composable
 internal fun AutomationKind.label(): String = stringResource(
@@ -124,6 +125,7 @@ internal fun AutomationScreen(
     accounts: List<Account>,
     canWrite: Boolean,
     automationId: String,
+    library: LibraryStateHolder,
     onDone: () -> Unit,
 ) {
     val automations by growth.automations.collectAsState()
@@ -132,7 +134,7 @@ internal fun AutomationScreen(
         Text(stringResource(Res.string.automation_missing), modifier = Modifier.padding(20.dp))
         return
     }
-    AutomationForm(growth, accounts, canWrite, existing, onDone)
+    AutomationForm(growth, accounts, canWrite, existing, library, onDone)
 }
 
 @Composable
@@ -141,6 +143,7 @@ private fun AutomationForm(
     accounts: List<Account>,
     canWrite: Boolean,
     existing: Automation?,
+    library: LibraryStateHolder,
     onDone: () -> Unit,
 ) {
     val busy by growth.busy.collectAsState()
@@ -192,13 +195,14 @@ private fun AutomationForm(
         val kind = draft.kind
         if (kind.watchesComments) {
             Text(stringResource(Res.string.automation_posts), style = MaterialTheme.typography.labelMedium)
-            val scopes = listOf("any" to Res.string.scope_any, "next" to Res.string.scope_next)
+            val scopes = listOf("any" to Res.string.scope_any, "next" to Res.string.scope_next, "post" to Res.string.scope_post)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 scopes.forEach { (value, label) ->
                     FilterChip(draft.scope == value, { change(draft.copy(scope = value)) }, { Text(stringResource(label)) }, enabled = editable)
                 }
             }
             if (draft.scope !in scopes.map { it.first }) Hint(stringResource(Res.string.scope_other))
+            if (draft.scope == "post") PostChooser(growth, draft, editable) { change(draft.copy(postIds = it)) }
         }
         if (kind.usesKeywords) {
             val matches = buildList {
@@ -236,6 +240,7 @@ private fun AutomationForm(
                 lines = 3,
             ) { change(draft.copy(publicReplies = it)) }
         }
+        AutomationExtras(draft, editable, library, ::change)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(Res.string.enabled), modifier = Modifier.weight(1f))
             Switch(draft.enabled, { change(draft.copy(enabled = it)) }, enabled = editable)
@@ -243,9 +248,10 @@ private fun AutomationForm(
         problems.forEach { Text(it.label(), color = MaterialTheme.colorScheme.error) }
         errors["automation:save"]?.let { Text(it.asText(), color = MaterialTheme.colorScheme.error) }
         if (saving) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        if (canWrite) {
+        val canDelete = LocalCanDelete.current
+        if (canWrite || (canDelete && existing != null)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ActionButton(
+                if (canWrite) ActionButton(
                     stringResource(Res.string.save),
                     editable,
                     {
@@ -255,7 +261,7 @@ private fun AutomationForm(
                     Icons.Filled.Check,
                     loading = saving,
                 )
-                if (existing != null) {
+                if (canDelete && existing != null) {
                     ActionButton(stringResource(Res.string.delete), !saving, { deleting = true }, Icons.Filled.Delete, outlined = true)
                 }
             }
@@ -316,5 +322,12 @@ private fun AutomationProblem.label(): String = stringResource(
         AutomationProblem.PublicReplies -> Res.string.problem_public_replies
         AutomationProblem.Questions -> Res.string.problem_questions
         AutomationProblem.Cooldown -> Res.string.problem_cooldown
+        AutomationProblem.NoPost -> Res.string.problem_no_post
+        AutomationProblem.Variants -> Res.string.problem_variants
+        AutomationProblem.Buttons -> Res.string.problem_buttons
+        AutomationProblem.Cards -> Res.string.problem_cards
+        AutomationProblem.CardsWithButtons -> Res.string.problem_cards_buttons
+        AutomationProblem.FollowGate -> Res.string.problem_follow_gate
+        AutomationProblem.MessageTooLong -> Res.string.problem_message_long
     },
 )

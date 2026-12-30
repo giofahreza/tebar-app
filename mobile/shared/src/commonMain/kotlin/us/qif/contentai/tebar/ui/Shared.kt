@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -154,3 +155,6 @@ internal fun oneDecimal(value: Double): String {
 /** "followers_count" reads as "Followers count". */
 internal fun readable(apiName: String): String =
     apiName.lowercase().replace('_', ' ').replace('.', ' ').replaceFirstChar(Char::uppercase)
+
+/** Whether this key may delete. A suspended user can delete but not create or change. */
+internal val LocalCanDelete = staticCompositionLocalOf { false }

@@ -1,6 +1,13 @@
 package us.qif.contentai.tebar.state
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import us.qif.contentai.tebar.data.TebarRepository
+import us.qif.contentai.tebar.model.OutgoingFile
+import us.qif.contentai.tebar.model.PickedMedia
 import us.qif.contentai.tebar.data.LibraryRepository
 import us.qif.contentai.tebar.model.Idea
 
@@ -8,7 +15,28 @@ class LibraryStateHolder(
     private val repository: LibraryRepository,
     private val runner: ActionRunner,
     scope: CoroutineScope,
+    private val session: TebarRepository,
 ) {
+    private val chosen = MutableStateFlow(emptyMap<String, List<OutgoingFile>>())
+    /** Files waiting to go with a reply or message, by the place they were attached. */
+    val attached: StateFlow<Map<String, List<OutgoingFile>>> = chosen.asStateFlow()
+
+    fun toggleAttachment(slot: String, attachment: OutgoingFile) = chosen.update { all ->
+        val current = all[slot].orEmpty()
+        val next = if (current.any { it.id == attachment.id }) {
+            current.filterNot { it.id == attachment.id }
+        } else {
+            current + attachment
+        }
+        all + (slot to next)
+    }
+
+    fun clearAttachments(slot: String) = chosen.update { it - slot }
+
+    fun attachPicked(slot: String, items: List<PickedMedia>) = runner.run("attach:$slot") {
+        items.forEach { toggleAttachment(slot, session.uploadAttachment(it)) }
+    }
+
     val media = repository.media.asState(scope, emptyList())
     val usage = repository.usage.asState(scope, null)
     val board = repository.board.asState(scope, null)

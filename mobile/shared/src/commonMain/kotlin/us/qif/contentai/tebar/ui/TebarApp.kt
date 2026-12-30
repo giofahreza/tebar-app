@@ -32,6 +32,8 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -41,6 +43,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -77,13 +80,30 @@ private val navItems = listOf(
     NavItem(Destination.Settings, Res.string.settings, Icons.Filled.Settings),
 )
 
+@Composable
+private fun NavIcon(item: NavItem, openComments: Int?) {
+    val count = openComments?.takeIf { item.destination == Destination.Comments && it > 0 }
+    if (count == null) {
+        Icon(item.icon, contentDescription = null)
+    } else {
+        BadgedBox(badge = { Badge { Text(if (count > 99) "99+" else count.toString()) } }) {
+            Icon(item.icon, contentDescription = null)
+        }
+    }
+}
+
 /** A back stack entry, stored as "Destination:id" so it survives rotation. */
 private fun entry(destination: Destination, id: String = "") = "${destination.name}:$id"
 private fun String.destination() = Destination.valueOf(substringBefore(':'))
 private fun String.argument() = substringAfter(':')
 
 @Composable
-fun TebarApp(graph: AppGraph, openUrl: (String) -> Unit) {
+fun TebarApp(
+    graph: AppGraph,
+    openUrl: (String) -> Unit,
+    /** Opens Tebar's sign-in page, whose address comes from the app itself. */
+    openSignIn: (String) -> Unit = openUrl,
+) {
     MaterialTheme(colorScheme = ContentAiColors) {
         val session by graph.session.collectAsState()
         val signedIn by graph.signedIn.collectAsState()
@@ -91,7 +111,7 @@ fun TebarApp(graph: AppGraph, openUrl: (String) -> Unit) {
         when {
             active != null -> MainScreen(active, onSignOut = graph::signOut, openUrl = openUrl)
             session.restoring -> Surface(modifier = Modifier.fillMaxSize()) {}
-            else -> ConnectionScreen(session, graph::connect)
+            else -> ConnectionScreen(session, graph::connect) { graph.startOAuth(openSignIn) }
         }
     }
 }
@@ -101,6 +121,8 @@ fun TebarApp(graph: AppGraph, openUrl: (String) -> Unit) {
 private fun MainScreen(signedIn: SignedIn, onSignOut: () -> Unit, openUrl: (String) -> Unit) {
     val content = signedIn.content
     val canWrite by content.canWrite.collectAsState()
+    val canDelete by content.canDelete.collectAsState()
+    val openComments by content.openCommentCount.collectAsState()
     // Right after signing in the calendar opens; otherwise the app starts at Home.
     var stack by rememberSaveable {
         mutableStateOf(listOf(entry(if (signedIn.justConnected) Destination.Calendar else Destination.Home)))
@@ -138,6 +160,7 @@ private fun MainScreen(signedIn: SignedIn, onSignOut: () -> Unit, openUrl: (Stri
         if (nested) back() else openRoot(Destination.Home)
     }
 
+    LaunchedEffect(signedIn, root) { content.refreshCounts() }
     LaunchedEffect(signedIn) {
         signedIn.runner.messages.collect { message = it }
     }
@@ -221,7 +244,7 @@ private fun MainScreen(signedIn: SignedIn, onSignOut: () -> Unit, openUrl: (Stri
                             NavigationRailItem(
                                 selected = root == item.destination,
                                 onClick = { openRoot(item.destination) },
-                                icon = { Icon(item.icon, contentDescription = null) },
+                                icon = { NavIcon(item, openComments) },
                                 label = { Text(stringResource(item.label)) },
                             )
                         }
@@ -230,6 +253,7 @@ private fun MainScreen(signedIn: SignedIn, onSignOut: () -> Unit, openUrl: (Stri
                 Column(modifier = Modifier.weight(1f).fillMaxSize()) {
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         val openPost = { id: String -> push(Destination.PostDetail, id) }
+                        CompositionLocalProvider(LocalCanDelete provides canDelete) {
                         pages.SaveableStateProvider(current) {
                         when (destination) {
                             Destination.Home -> HomeScreen(content, openPost) { openRoot(Destination.Calendar) }
@@ -275,7 +299,7 @@ private fun MainScreen(signedIn: SignedIn, onSignOut: () -> Unit, openUrl: (Stri
                             Destination.Media ->
                                 MediaScreen(signedIn.library, canWrite, refreshTick, signedIn.compose::addFromLibrary)
                             Destination.Conversation ->
-                                ConversationScreen(signedIn.inbox, current.argument(), canWrite, openUrl)
+                                ConversationScreen(signedIn.inbox, current.argument(), canWrite, signedIn.library, openUrl)
                             Destination.SavedReplies -> SavedRepliesScreen(signedIn.inbox, canWrite, refreshTick)
                             Destination.Statistics -> {
                                 val accounts by content.accounts.collectAsState()
@@ -294,7 +318,7 @@ private fun MainScreen(signedIn: SignedIn, onSignOut: () -> Unit, openUrl: (Stri
                             }
                             Destination.Automation -> {
                                 val accounts by content.accounts.collectAsState()
-                                AutomationScreen(signedIn.growth, accounts, canWrite, current.argument()) {
+                                AutomationScreen(signedIn.growth, accounts, canWrite, current.argument(), signedIn.library) {
                                     if (stack.last() == current) back()
                                 }
                             }
@@ -314,10 +338,11 @@ private fun MainScreen(signedIn: SignedIn, onSignOut: () -> Unit, openUrl: (Stri
                                 // The save may finish after the user has already left.
                                 if (stack.last() == current) back()
                             }
-                            Destination.Compose -> ComposeScreen(signedIn.compose, content) {
+                            Destination.Compose -> ComposeScreen(signedIn.compose, content, signedIn.library) {
                                 if (stack.last() == current) back()
                             }
-                            Destination.CommentDetail -> CommentDetailScreen(content, current.argument(), openUrl)
+                            Destination.CommentDetail -> CommentDetailScreen(content, signedIn.library, current.argument(), openUrl)
+                        }
                         }
                         }
                         // Above the navigation bar, so a message never blocks it.
@@ -329,7 +354,7 @@ private fun MainScreen(signedIn: SignedIn, onSignOut: () -> Unit, openUrl: (Stri
                                 NavigationBarItem(
                                     selected = root == item.destination,
                                     onClick = { openRoot(item.destination) },
-                                    icon = { Icon(item.icon, contentDescription = null) },
+                                    icon = { NavIcon(item, openComments) },
                                     label = { Text(stringResource(item.label), maxLines = 1) },
                                 )
                             }

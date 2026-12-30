@@ -19,7 +19,9 @@ import us.qif.contentai.tebar.model.DraftMedia
 import us.qif.contentai.tebar.model.DraftProblem
 import us.qif.contentai.tebar.model.Idea
 import us.qif.contentai.tebar.model.MediaItem
+import us.qif.contentai.tebar.model.MusicTrack
 import us.qif.contentai.tebar.model.PickedMedia
+import us.qif.contentai.tebar.model.Quota
 import us.qif.contentai.tebar.model.TargetDraft
 import us.qif.contentai.tebar.model.needsTiktokPrivacy
 import us.qif.contentai.tebar.model.problems
@@ -33,6 +35,9 @@ data class ComposeUiState(
     val problems: List<DraftProblem> = emptyList(),
     val boards: Map<String, List<BoardDto>> = emptyMap(),
     val tiktok: Map<String, TiktokSettings> = emptyMap(),
+    val quotas: Map<String, Quota> = emptyMap(),
+    /** TikTok tracks found per account. */
+    val music: Map<String, List<MusicTrack>> = emptyMap(),
 )
 
 /** The one unsent post. Every edit is saved so it survives the app being closed. */
@@ -115,6 +120,13 @@ class ComposeStateHolder(
 
     fun loadPlatformOptions(target: TargetDraft) {
         val id = target.accountId
+        // Only a hint, so a failure to read it stays quiet.
+        if (id !in state.value.quotas) {
+            runner.run("quota:$id", notify = false) {
+                val quota = repository.publishingQuota(id) ?: return@run
+                mutableState.update { it.copy(quotas = it.quotas + (id to quota)) }
+            }
+        }
         when (target.platform) {
             "pinterest" -> if (id !in state.value.boards) {
                 runner.run("options:$id") {
@@ -129,6 +141,11 @@ class ComposeStateHolder(
                 }
             }
         }
+    }
+
+    fun searchMusic(accountId: String, query: String) = runner.run("music:$accountId", notify = false) {
+        val tracks = repository.tiktokMusic(accountId, query.trim())
+        mutableState.update { it.copy(music = it.music + (accountId to tracks)) }
     }
 
     fun discard() {
