@@ -34,6 +34,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -79,6 +80,8 @@ internal fun ComposeScreen(
     val busy by compose.busy.collectAsState()
     val errors by compose.errors.collectAsState()
     val pick = rememberMediaPicker { compose.addMedia(it) }
+    // The draft keeps what was chosen; the pickers themselves must not carry into another post.
+    DisposableEffect(library) { onDispose { library.clearAttachmentsStarting("option:") } }
     val draft = state.draft
     val sending = "send" in busy
 
@@ -174,7 +177,7 @@ internal fun ComposeScreen(
                 if (draft.mode == SendMode.Now) Icons.AutoMirrored.Filled.Send else Icons.Filled.Schedule,
                 loading = sending,
             )
-            TextButton(onClick = compose::discard, enabled = !sending && !draft.isBlank) {
+            TextButton(onClick = { library.clearAttachmentsStarting("option:"); compose.discard() }, enabled = !sending && !draft.isBlank) {
                 Text(stringResource(Res.string.discard))
             }
         }

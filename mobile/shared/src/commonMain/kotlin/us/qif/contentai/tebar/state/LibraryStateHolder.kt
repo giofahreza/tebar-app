@@ -33,6 +33,9 @@ class LibraryStateHolder(
 
     fun clearAttachments(slot: String) = chosen.update { it - slot }
 
+    /** For places named by position, which mean something else in the next form. */
+    fun clearAttachmentsStarting(prefix: String) = chosen.update { all -> all.filterKeys { !it.startsWith(prefix) } }
+
     fun attachPicked(slot: String, items: List<PickedMedia>) = runner.run("attach:$slot") {
         items.forEach { toggleAttachment(slot, session.uploadAttachment(it)) }
     }

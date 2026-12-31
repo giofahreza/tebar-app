@@ -13,6 +13,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -159,6 +160,7 @@ private fun AutomationForm(
     }.collectAsState(emptyList())
 
     LaunchedEffect(existing?.id) { existing?.let { growth.loadRuns(it.id) } }
+    DisposableEffect(library, existing?.id) { onDispose { library.clearAttachmentsStarting("card:") } }
 
     fun change(next: AutomationDraft) {
         draft = next
