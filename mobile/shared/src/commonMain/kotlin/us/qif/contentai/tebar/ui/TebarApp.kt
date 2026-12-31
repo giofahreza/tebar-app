@@ -10,17 +10,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.ChatBubble
-import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.selectable
@@ -40,14 +30,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.PermMedia
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -102,11 +89,11 @@ private class NavItem(
 )
 
 private val navItems = listOf(
-    NavItem(Destination.Home, Res.string.home, Icons.Outlined.Home, Icons.Filled.Home),
-    NavItem(Destination.Calendar, Res.string.calendar, Icons.Outlined.CalendarToday, Icons.Filled.CalendarToday),
-    NavItem(Destination.Posts, Res.string.posts, Icons.AutoMirrored.Filled.FormatListBulleted, Icons.AutoMirrored.Filled.FormatListBulleted),
-    NavItem(Destination.Comments, Res.string.comments, Icons.Outlined.ChatBubbleOutline, Icons.Filled.ChatBubble),
-    NavItem(Destination.Settings, Res.string.settings, Icons.Outlined.Settings, Icons.Filled.Settings),
+    NavItem(Destination.Home, Res.string.home, LineIcons.Home, LineIcons.HomeFilled),
+    NavItem(Destination.Calendar, Res.string.calendar, LineIcons.Calendar, LineIcons.Calendar),
+    NavItem(Destination.Posts, Res.string.posts, LineIcons.List, LineIcons.List),
+    NavItem(Destination.Comments, Res.string.comments, LineIcons.Comment, LineIcons.CommentFilled),
+    NavItem(Destination.Settings, Res.string.settings, LineIcons.Settings, LineIcons.SettingsFilled),
 )
 
 @Composable
@@ -235,7 +222,7 @@ private fun MainScreen(signedIn: SignedIn, onSignOut: () -> Unit, openUrl: (Stri
         topBar = {
             val toggleSearch = { search = if (search == null) "" else null }
             val searchAction: @Composable () -> Unit = {
-                HeaderIcon(Icons.Outlined.Search, stringResource(Res.string.search), toggleSearch)
+                HeaderIcon(LineIcons.Search, stringResource(Res.string.search), toggleSearch)
             }
             if (!nested && destination == Destination.Home) {
                 PageHeader(
@@ -249,7 +236,7 @@ private fun MainScreen(signedIn: SignedIn, onSignOut: () -> Unit, openUrl: (Stri
                         )
                     },
                 ) {
-                    HeaderIcon(Icons.Outlined.Notifications, stringResource(Res.string.notifications)) {
+                    HeaderIcon(LineIcons.Bell, stringResource(Res.string.notifications)) {
                         openRoot(Destination.Settings)
                     }
                 }
@@ -287,7 +274,7 @@ private fun MainScreen(signedIn: SignedIn, onSignOut: () -> Unit, openUrl: (Stri
                         stringResource(Res.string.sign_out),
                         modifier = Modifier.padding(end = 8.dp),
                         leading = {
-                            Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LineIcons.SignOut, contentDescription = null, modifier = Modifier.size(16.dp))
                         },
                     ) { signOutStage = 1 }
                 }
@@ -534,7 +521,7 @@ private fun HomeMenu(content: ContentStateHolder, onStatistics: () -> Unit, onId
 private fun CommentsMenu(refreshLabel: String, onRefresh: () -> Unit, onSavedReplies: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        HeaderIcon(Icons.Outlined.Tune, stringResource(Res.string.filters)) { open = true }
+        HeaderIcon(LineIcons.Sliders, stringResource(Res.string.filters)) { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem({ Text(refreshLabel) }, { open = false; onRefresh() })
             DropdownMenuItem({ Text(stringResource(Res.string.saved_replies)) }, { open = false; onSavedReplies() })

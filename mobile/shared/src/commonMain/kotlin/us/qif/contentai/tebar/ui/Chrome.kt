@@ -1,5 +1,6 @@
 package us.qif.contentai.tebar.ui
 
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
@@ -35,7 +36,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.HorizontalDivider
@@ -104,7 +104,7 @@ internal fun PageHeader(
 @Composable
 internal fun HeaderIcon(icon: ImageVector, description: String, onClick: () -> Unit) {
     IconButton(onClick = onClick, modifier = Modifier.size(44.dp)) {
-        Icon(icon, contentDescription = description, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = description, modifier = Modifier.size(22.dp), tint = Color(0xFFC5CDD8))
     }
 }
 
@@ -279,22 +279,41 @@ internal fun PlatformLogo(platform: String, size: Dp = 16.dp) {
         Modifier.size(size).background(platformColor(platform), RoundedCornerShape(size / 5)),
         contentAlignment = Alignment.Center,
     ) {
-        val icon = when (platform.lowercase()) {
-            "tiktok" -> Icons.Filled.MusicNote
-            "youtube" -> Icons.Filled.PlayArrow
-            else -> null
-        }
-        if (icon != null) {
+        val icon = if (platform.lowercase() == "youtube") Icons.Filled.PlayArrow else null
+        if (platform.lowercase() == "tiktok") {
+            TikTokNote(size * 0.78f)
+        } else if (icon != null) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(size * 0.75f), tint = Color.White)
         } else {
             Text(
                 platformLetters(platform),
                 color = Color.White,
-                fontSize = (size.value * 0.6f).sp,
-                lineHeight = (size.value * 0.7f).sp,
+                fontSize = (size.value * 0.68f).sp,
+                lineHeight = (size.value * 0.76f).sp,
                 fontWeight = FontWeight.Bold,
             )
         }
+    }
+}
+
+@Composable
+private fun TikTokNote(size: Dp) {
+    Canvas(Modifier.size(size)) {
+        val unit = this.size.width / 24f
+        fun note(color: Color, shift: Float) {
+            val path = Path().apply {
+                moveTo((13f + shift) * unit, (3f + shift) * unit)
+                lineTo((13f + shift) * unit, (16f + shift) * unit)
+                cubicTo((13f + shift) * unit, (21.5f + shift) * unit, (5f + shift) * unit, (21.5f + shift) * unit, (5f + shift) * unit, (16f + shift) * unit)
+                cubicTo((5f + shift) * unit, (12.5f + shift) * unit, (8f + shift) * unit, (11f + shift) * unit, (10.5f + shift) * unit, (11.8f + shift) * unit)
+                moveTo((13f + shift) * unit, (3f + shift) * unit)
+                cubicTo((13.5f + shift) * unit, (6.5f + shift) * unit, (16f + shift) * unit, (8.7f + shift) * unit, (19.5f + shift) * unit, (9f + shift) * unit)
+            }
+            drawPath(path, color, style = Stroke(width = 3.6f * unit))
+        }
+        note(Color(0xFF25F4EE), -0.9f)
+        note(Color(0xFFFE2C55), 0.9f)
+        note(Color.White, 0f)
     }
 }
 

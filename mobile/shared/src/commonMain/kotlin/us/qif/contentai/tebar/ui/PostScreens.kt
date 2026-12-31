@@ -5,7 +5,6 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -128,7 +127,7 @@ internal fun PostsScreen(
                 if (posts != null && visible.isEmpty() && key !in busy) {
                     item {
                         BigEmptyState(
-                            Icons.Outlined.Description,
+                            LineIcons.File,
                             stringResource(Res.string.posts_none_title),
                             stringResource(Res.string.posts_none_body),
                             modifier = Modifier.fillParentMaxHeight(1f),

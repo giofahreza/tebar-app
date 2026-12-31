@@ -7,8 +7,6 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -166,8 +164,8 @@ private fun StatusCard(
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 17.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(stringResource(Res.string.overview), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                OverviewTile(Icons.Outlined.Schedule, stringResource(Res.string.home_scheduled), scheduledCount, Modifier.weight(1f))
-                OverviewTile(Icons.Outlined.ChatBubbleOutline, stringResource(Res.string.home_need_reply), needReply, Modifier.weight(1f))
+                OverviewTile(LineIcons.Clock, stringResource(Res.string.home_scheduled), scheduledCount, Modifier.weight(1f))
+                OverviewTile(LineIcons.Comment, stringResource(Res.string.home_need_reply), needReply, Modifier.weight(1f))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -180,7 +178,7 @@ private fun StatusCard(
                     progress = { if (total == 0) 0.75f else published.toFloat() / total },
                     modifier = Modifier.size(22.dp),
                     color = MaterialTheme.colorScheme.tertiary,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    trackColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f),
                     strokeWidth = 3.dp,
                     gapSize = 0.dp,
                 )

@@ -7,10 +7,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
@@ -54,15 +50,15 @@ internal fun SettingsExtras(
         if (granted) notifications.set(true)
     }
     Panel {
-        SettingsRow(Icons.Outlined.ChatBubbleOutline, stringResource(Res.string.saved_replies), onClick = onSavedReplies)
+        SettingsRow(LineIcons.Comment, stringResource(Res.string.saved_replies), onClick = onSavedReplies)
         PanelDivider()
-        SettingsRow(Icons.Outlined.Bolt, stringResource(Res.string.automations), onClick = onAutomations)
+        SettingsRow(LineIcons.Bolt, stringResource(Res.string.automations), onClick = onAutomations)
         PanelDivider()
-        SettingsRow(Icons.Outlined.Link, stringResource(Res.string.short_links), onClick = onLinks)
+        SettingsRow(LineIcons.Capsule, stringResource(Res.string.short_links), onClick = onLinks)
     }
     Panel {
         SettingsRow(
-            Icons.Outlined.Notifications,
+            LineIcons.Bell,
             stringResource(Res.string.notifications),
             supporting = stringResource(if (denied) Res.string.notifications_denied else Res.string.notifications_help),
             supportingColor = if (denied) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,

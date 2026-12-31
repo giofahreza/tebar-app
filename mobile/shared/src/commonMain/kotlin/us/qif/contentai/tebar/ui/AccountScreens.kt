@@ -3,7 +3,6 @@ package us.qif.contentai.tebar.ui
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.Icon
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.foundation.shape.CircleShape
@@ -182,7 +181,7 @@ internal fun SettingsScreen(content: ContentStateHolder, onConnectAccount: () ->
         extras()
         Panel {
             SettingsRow(
-                Icons.Outlined.Delete,
+                LineIcons.Trash,
                 stringResource(Res.string.clear_cache),
                 supporting = stringResource(Res.string.clear_cache_help),
                 iconTint = MaterialTheme.colorScheme.error,
