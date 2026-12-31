@@ -85,9 +85,11 @@ internal fun AttachSection(
     if (choosing) {
         val media by library.media.collectAsState()
         val cursors by library.cursors.all.collectAsState()
-        val pick = rememberMediaPicker { picked ->
+        val pick = rememberMediaPicker(library::reportSkipped) { picked ->
             val wanted = picked.filter { !imagesOnly || !it.mimeType.startsWith("video/") }
             library.attachPicked(slot, if (single) wanted.take(1) else wanted)
+            // Copies that are not wanted here would otherwise stay on the phone.
+            library.deletePicked((picked - (if (single) wanted.take(1) else wanted).toSet()).map { it.path })
             choosing = false
         }
         LaunchedEffect(library) { library.loadMedia() }

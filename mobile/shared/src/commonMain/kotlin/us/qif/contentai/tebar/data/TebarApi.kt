@@ -1,5 +1,6 @@
 package us.qif.contentai.tebar.data
 
+import kotlinx.serialization.json.JsonPrimitive
 import io.ktor.client.plugins.timeout
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
@@ -31,6 +32,8 @@ class ApiException(
     val code: String,
     val serverMessage: String,
     val retryAfterSeconds: Int?,
+    /** The account the server blames, when it names one. */
+    val accountId: String? = null,
 ) : Exception("Tebar API $status $code")
 
 internal val tebarJson = Json { ignoreUnknownKeys = true; explicitNulls = false }
@@ -330,6 +333,7 @@ class TebarApi(
                 code = error?.code.orEmpty(),
                 serverMessage = error?.message.orEmpty(),
                 retryAfterSeconds = response.headers[HttpHeaders.RetryAfter]?.toIntOrNull(),
+                accountId = ((error?.details as? JsonObject)?.get("account_id") as? JsonPrimitive)?.content,
             )
         }
         return Response(status, body)

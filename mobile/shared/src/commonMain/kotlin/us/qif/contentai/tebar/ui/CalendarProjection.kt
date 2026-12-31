@@ -62,7 +62,8 @@ internal fun calendarDateRange(anchor: LocalDate, mode: CalendarViewMode): Calen
         val monthStart = LocalDate(anchor.year, anchor.month.number, 1)
         CalendarDateRange(monthStart, monthStart.plus(DatePeriod(months = 1)))
     }
-    CalendarViewMode.History -> CalendarDateRange(LocalDate(1, 1, 1), anchor)
+    // History is every post that is no longer waiting, whatever day the other views show.
+    CalendarViewMode.History -> CalendarDateRange(LocalDate(1, 1, 1), LocalDate(9999, 12, 31))
 }
 
 /** What to fetch for a view: the month grid shows six weeks, which fits the API's 45 day limit. */

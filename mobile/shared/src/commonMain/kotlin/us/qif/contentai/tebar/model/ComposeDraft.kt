@@ -45,4 +45,4 @@ data class ComposeDraft(
     val isBlank: Boolean get() = content.isBlank() && media.isEmpty() && targets.isEmpty()
 }
 
-enum class DraftProblem { NoAccount, Empty, NoTime, PastTime, YoutubeTitle, YoutubeKids, PinterestBoard, PinterestPhoto, TiktokPrivacy, InvalidOption }
+enum class DraftProblem { NoAccount, Empty, NoTime, PastTime, YoutubeTitle, YoutubeKids, PinterestBoard, PinterestPhoto, TiktokPrivacy, TiktokBlocked, TiktokInteraction, InvalidOption }

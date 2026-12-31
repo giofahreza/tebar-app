@@ -1,5 +1,6 @@
 package us.qif.contentai.tebar.ui
 
+import us.qif.contentai.tebar.state.TiktokSettings
 import us.qif.contentai.tebar.model.mediaDownloadUrl
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -67,7 +69,10 @@ import us.qif.contentai.tebar.state.LibraryStateHolder
 
 /** Opens the system picker and hands back copies the app may keep. */
 @Composable
-expect fun rememberMediaPicker(onPicked: (List<PickedMedia>) -> Unit): () -> Unit
+expect fun rememberMediaPicker(
+    onSkipped: (Int) -> Unit,
+    onPicked: (List<PickedMedia>) -> Unit,
+): () -> Unit
 
 @Composable
 internal fun ComposeScreen(
@@ -81,7 +86,8 @@ internal fun ComposeScreen(
     val canWrite by content.canWrite.collectAsState()
     val busy by compose.busy.collectAsState()
     val errors by compose.errors.collectAsState()
-    val pick = rememberMediaPicker { compose.addMedia(it) }
+    val pick = rememberMediaPicker(compose::reportSkipped) { compose.addMedia(it) }
+    val accountsListed by remember(content) { content.lastSync("accounts") }.collectAsState(null)
     // The draft keeps what was chosen; the pickers themselves must not carry into another post.
     DisposableEffect(library) { onDispose { library.clearAttachmentsStarting("option:") } }
     val draft = state.draft
@@ -119,6 +125,18 @@ internal fun ComposeScreen(
                     label = { Text(account.label()) },
                     leadingIcon = if (selected) ({ Icon(Icons.Filled.Check, contentDescription = null) }) else null,
                 )
+            }
+            // A disconnected account can still be in the unsent post; it must be possible to take it out.
+            if (accountsListed != null) {
+                draft.targets.filter { target -> accounts.none { it.id == target.accountId } }.forEach { target ->
+                    FilterChip(
+                        selected = true,
+                        onClick = { compose.editRemove(target.accountId) },
+                        enabled = !sending,
+                        label = { Text(stringResource(Res.string.removed_account, platformName(target.platform))) },
+                        leadingIcon = { Icon(Icons.Filled.Close, contentDescription = null) },
+                    )
+                }
             }
         }
 
@@ -170,7 +188,11 @@ internal fun ComposeScreen(
         }
 
         state.problems.forEach { Text(it.label(), color = MaterialTheme.colorScheme.error) }
-        errors["send"]?.let { Text(it.asText(), color = MaterialTheme.colorScheme.error) }
+        errors["send"]?.takeIf { state.failedAccountId == null || draft.targets.none { t -> t.accountId == state.failedAccountId } }
+            ?.let { Text(it.asText(), color = MaterialTheme.colorScheme.error) }
+        if (state.failedAccountId != null && errors["send"] != null) {
+            Text(stringResource(Res.string.see_account_error), color = MaterialTheme.colorScheme.error)
+        }
         if (sending) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ActionButton(
@@ -199,9 +221,16 @@ private fun TargetOptions(compose: ComposeStateHolder, library: LibraryStateHold
     val busy by compose.busy.collectAsState()
     val sending = "send" in busy
     val id = target.accountId
-    Card(modifier = Modifier.fillMaxWidth()) {
+    // The default card colour is the same as the outlines, which would hide every border inside.
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(name, style = MaterialTheme.typography.titleSmall)
+            if (state.failedAccountId == id) {
+                errors["send"]?.let { Text(it.asText(), color = MaterialTheme.colorScheme.error) }
+            }
             state.quotas[id]?.let { Hint(stringResource(Res.string.quota_used, it.used, it.limit)) }
             FilterChip(
                 selected = target.content != null,
@@ -258,7 +287,7 @@ private fun TargetOptions(compose: ComposeStateHolder, library: LibraryStateHold
                     options = state.tiktok[id]?.privacyOptions.orEmpty().map { it to it.lowercase().replace('_', ' ') },
                     selectedValue = target.tiktokPrivacy,
                     onSelected = { value -> compose.editTarget(id) { it.copy(tiktokPrivacy = value) } },
-                )
+                ).also { state.tiktok[id]?.let { TiktokLimits(it) } }
                 "x" -> Text(stringResource(Res.string.x_charge), style = MaterialTheme.typography.bodySmall)
             }
             PostOptionsSection(target, !sending, library, compose) { extras ->
@@ -266,6 +295,23 @@ private fun TargetOptions(compose: ComposeStateHolder, library: LibraryStateHold
             }
         }
     }
+}
+
+@Composable
+private fun TiktokLimits(settings: TiktokSettings) {
+    if (!settings.canPost) {
+        Text(
+            settings.reason ?: stringResource(Res.string.problem_tiktok_blocked),
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+    val off = listOfNotNull(
+        stringResource(Res.string.tiktok_comments).takeIf { settings.commentOff },
+        stringResource(Res.string.tiktok_duet).takeIf { settings.duetOff },
+        stringResource(Res.string.tiktok_stitch).takeIf { settings.stitchOff },
+    )
+    if (off.isNotEmpty()) Hint(stringResource(Res.string.tiktok_turned_off, off.joinToString()))
+    settings.maxVideoSeconds?.let { Hint(stringResource(Res.string.tiktok_max_video, (it / 60).toString())) }
 }
 
 @Composable
@@ -280,6 +326,8 @@ private fun DraftProblem.label(): String = stringResource(
         DraftProblem.PinterestBoard -> Res.string.problem_pinterest_board
         DraftProblem.PinterestPhoto -> Res.string.problem_pinterest_photo
         DraftProblem.TiktokPrivacy -> Res.string.problem_tiktok_privacy
+        DraftProblem.TiktokBlocked -> Res.string.problem_tiktok_blocked
+        DraftProblem.TiktokInteraction -> Res.string.problem_tiktok_interaction
         DraftProblem.InvalidOption -> Res.string.problem_invalid_option
     },
 )
@@ -402,6 +450,7 @@ private fun EditPostForm(content: ContentStateHolder, post: Post, onDone: () -> 
     val busy by content.busy.collectAsState()
     val errors by content.errors.collectAsState()
     val saving = "manage:${post.id}" in busy
+    val canWrite by content.canWrite.collectAsState()
     val partly = post.status == PostStatus.Partial
     var text by rememberSaveable(post.id) { mutableStateOf(post.content) }
     var overrides by rememberSaveable(post.id) {
@@ -446,11 +495,14 @@ private fun EditPostForm(content: ContentStateHolder, post: Post, onDone: () -> 
             }
         }
         if (!partly) DateTimeField(time, !saving) { changedTime = it.toString() }
+        if (!canWrite) Text(readOnlyText(), color = MaterialTheme.colorScheme.error)
         errors["manage:${post.id}"]?.let { Text(it.asText(), color = MaterialTheme.colorScheme.error) }
         if (saving) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         ActionButton(
-            stringResource(Res.string.save_changes),
-            !saving,
+            stringResource(
+                if (partly || post.status == PostStatus.Failed) Res.string.save_and_send else Res.string.save_changes,
+            ),
+            canWrite && !saving,
             {
                 content.updatePost(
                     post,

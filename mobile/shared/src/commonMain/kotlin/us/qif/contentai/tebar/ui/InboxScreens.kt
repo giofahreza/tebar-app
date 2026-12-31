@@ -1,5 +1,7 @@
 package us.qif.contentai.tebar.ui
 
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -53,6 +55,7 @@ import us.qif.contentai.tebar.state.InboxStateHolder
 import us.qif.contentai.tebar.state.LibraryStateHolder
 
 /** The "Messages" side of the Comments page. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MessagesList(
     inbox: InboxStateHolder,
@@ -88,20 +91,26 @@ internal fun MessagesList(
                 modifier = modifier,
             )
         }
-        ScreenList(key in busy, errors[key], { inbox.refresh(done, true) }, updatedAt, showUpdated = !done && errors[key] != null) {
-            if (visible.isEmpty() && key !in busy) {
-                item {
-                    BigEmptyState(
-                        Icons.Filled.Forum,
-                        stringResource(Res.string.messages_empty),
-                        modifier = Modifier.fillParentMaxHeight(0.9f),
-                    )
+        PullToRefreshBox(
+            isRefreshing = key in busy,
+            onRefresh = { inbox.refresh(done, true) },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) {
+            ScreenList(key in busy, errors[key], { inbox.refresh(done, true) }, updatedAt, showUpdated = !done && errors[key] != null) {
+                if (visible.isEmpty() && key !in busy) {
+                    item {
+                        BigEmptyState(
+                            Icons.Filled.Forum,
+                            stringResource(Res.string.messages_empty),
+                            modifier = Modifier.fillParentMaxHeight(0.9f),
+                        )
+                    }
                 }
+                items(visible.size, key = { visible[it].id }) { index ->
+                    ConversationCard(visible[index]) { onOpen(visible[index].id) }
+                }
+                if (key in cursors) item { LoadMoreButton(key !in busy) { inbox.loadMore(done) } }
             }
-            items(visible.size, key = { visible[it].id }) { index ->
-                ConversationCard(visible[index]) { onOpen(visible[index].id) }
-            }
-            if (key in cursors) item { LoadMoreButton(key !in busy) { inbox.loadMore(done) } }
         }
     }
 }

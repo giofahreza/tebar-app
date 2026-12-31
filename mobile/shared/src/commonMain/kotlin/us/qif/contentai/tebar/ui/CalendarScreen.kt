@@ -143,6 +143,7 @@ internal fun CalendarScreen(
     val events = remember(posts, range, view.accountId, zone, search) {
         val found = posts.orEmpty().filter { search.isNullOrBlank() || it.content.contains(search.trim(), ignoreCase = true) }
         projectCalendarEvents(found, range, view.accountId, zone)
+                .filterNot { viewMode == CalendarViewMode.History && it.kind == CalendarEventKind.Scheduled }
     }
     val eventsByDate = remember(events) { events.groupBy(CalendarEvent::date) }
 

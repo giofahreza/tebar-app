@@ -1,5 +1,6 @@
 package us.qif.contentai.tebar.state
 
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -14,7 +15,7 @@ import us.qif.contentai.tebar.model.Idea
 class LibraryStateHolder(
     private val repository: LibraryRepository,
     private val runner: ActionRunner,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
     private val session: TebarRepository,
 ) {
     private val chosen = MutableStateFlow(emptyMap<String, List<OutgoingFile>>())
@@ -35,6 +36,12 @@ class LibraryStateHolder(
 
     /** For places named by position, which mean something else in the next form. */
     fun clearAttachmentsStarting(prefix: String) = chosen.update { all -> all.filterKeys { !it.startsWith(prefix) } }
+
+    fun reportSkipped(count: Int) = runner.notify(MessageKey.FilesSkipped, count.toString())
+
+    fun deletePicked(paths: List<String>) {
+        scope.launch { paths.forEach { session.deletePicked(it) } }
+    }
 
     fun attachPicked(slot: String, items: List<PickedMedia>) = runner.run("attach:$slot") {
         items.forEach { toggleAttachment(slot, session.uploadAttachment(it)) }

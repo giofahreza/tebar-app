@@ -103,6 +103,11 @@ internal fun SettingsScreen(content: ContentStateHolder, onConnectAccount: () ->
 
     LaunchedEffect(content) { content.refreshAccounts() }
 
+    val accountsAt by remember(content) { content.lastSync("accounts") }.collectAsState(null)
+    val postsAt by remember(content) { content.lastSync("recent") }.collectAsState(null)
+    val commentsAt by remember(content) { content.lastSync("comments") }.collectAsState(null)
+    val syncedAt = listOfNotNull(accountsAt, postsAt, commentsAt).maxOrNull()
+
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -131,6 +136,10 @@ internal fun SettingsScreen(content: ContentStateHolder, onConnectAccount: () ->
             }
         }
         if (!canWrite) Text(readOnlyText(), style = MaterialTheme.typography.bodySmall)
+        Hint(
+            stringResource(if (canWrite) Res.string.access_read_write else Res.string.access_read_only) +
+                "\n" + lastUpdatedText(syncedAt),
+        )
         Panel {
             if (accounts.isEmpty()) {
                 Text(stringResource(Res.string.no_accounts), modifier = Modifier.padding(16.dp), fontSize = 13.sp)

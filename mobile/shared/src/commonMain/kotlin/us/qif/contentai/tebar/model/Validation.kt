@@ -19,7 +19,7 @@ fun ComposeDraft.problems(now: Instant): List<DraftProblem> = buildList {
             }
             "pinterest" -> {
                 if (target.pinterestBoardId.isBlank()) add(DraftProblem.PinterestBoard)
-                if (media.size != 1) add(DraftProblem.PinterestPhoto)
+                if (media.size != 1 || media.single().mimeType.startsWith("video/")) add(DraftProblem.PinterestPhoto)
             }
         }
     }
