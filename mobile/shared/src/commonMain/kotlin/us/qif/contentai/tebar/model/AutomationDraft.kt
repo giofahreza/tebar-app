@@ -197,6 +197,17 @@ private fun cardsJson(cards: List<DraftCard>) = buildJsonArray {
     }
 }
 
+/** Tebar's "Natural" pace: it waits 30 s to 2 min before it replies. */
+private val naturalTiming = buildJsonObject {
+    put("delay_min_seconds", 30)
+    put("delay_max_seconds", 120)
+    put("dm_gap_min_seconds", 20)
+    put("dm_gap_max_seconds", 60)
+}
+
+private fun minimumDelay(actions: JsonObject) =
+    ((actions["timing"] as? JsonObject)?.get("delay_min_seconds") as? JsonPrimitive)?.content?.toIntOrNull() ?: 0
+
 fun AutomationDraft.actions(existing: JsonObject = JsonObject(emptyMap())): JsonObject {
     if (kind == AutomationKind.CommentHide || kind == AutomationKind.CommentLike) return JsonObject(emptyMap())
     val result = existing.toMutableMap()
@@ -228,6 +239,8 @@ fun AutomationDraft.actions(existing: JsonObject = JsonObject(emptyMap())): Json
         result.setOrRemove("public_replies", lines(publicReplies).takeIf { it.isNotEmpty() }?.let(::strings))
         result.setOrRemove("mention_author", JsonPrimitive(true).takeIf { mentionAuthor })
     }
+    // Tebar refuses a comment reply sent sooner than 30 s. A slower pace set on the web is kept.
+    if (kind == AutomationKind.CommentReply && minimumDelay(existing) < 30) result["timing"] = naturalTiming
     return JsonObject(result)
 }
 

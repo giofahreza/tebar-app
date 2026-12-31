@@ -527,3 +527,9 @@ Icons are drawn to match in `ui/LineIcons.kt`. Where the app differs from the mo
 
 The composer can attach a file by web address (`POST /v1/media/from-url`), for example from Google Drive. A Drive share link is turned into the direct download address (`model/MediaLink.kt`). The file must be shared with anyone who has the link. Tebar still keeps its own copy, and the plan's video size limit applies. A real Drive file has not been tried.
 
+## 17. Status on December 31, 2026
+
+- The user accepted the redesign as it is; the remaining differences from the mockup need no further work.
+- The user accepted that items only they can test stay untested for now: publishing, replying, DMs and running an automation on the real service, real sign-in on a phone, a real Google Drive file, and the comparison with Content AI.
+- Fixed: comment reply automations now send `timing` (30 s to 2 min); the real service refuses them without it.
+
