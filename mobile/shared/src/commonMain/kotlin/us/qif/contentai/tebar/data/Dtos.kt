@@ -107,7 +107,12 @@ data class CountsDto(val total: Int = 0)
 data class BoardDto(val id: String, val name: String = "")
 
 @Serializable
-data class MediaDto(val id: String, val status: String = "ready")
+data class MediaDto(
+    val id: String,
+    val status: String = "ready",
+    val type: String = "image",
+    @SerialName("mime_type") val mimeType: String? = null,
+)
 
 @Serializable
 data class UploadDto(
