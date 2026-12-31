@@ -1,5 +1,16 @@
 package us.qif.contentai.tebar.ui
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,7 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ElevatedCard
@@ -86,55 +96,99 @@ internal fun ConnectionScreen(state: SessionState, onConnect: (String) -> Unit, 
 }
 
 @Composable
-internal fun SettingsScreen(content: ContentStateHolder, extras: @Composable () -> Unit) {
+internal fun SettingsScreen(content: ContentStateHolder, onConnectAccount: () -> Unit, extras: @Composable () -> Unit) {
     val accounts by content.accounts.collectAsState()
     val user by content.userLabel.collectAsState()
     val canWrite by content.canWrite.collectAsState()
     val busy by content.busy.collectAsState()
-    val updatedAt by remember { content.lastSync("accounts") }.collectAsState(null)
 
     LaunchedEffect(content) { content.refreshAccounts() }
 
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(stringResource(Res.string.signed_in_as, user), style = MaterialTheme.typography.titleMedium)
-        if (!canWrite) Text(readOnlyText(), style = MaterialTheme.typography.bodySmall)
-        Text(stringResource(Res.string.connected_accounts), style = MaterialTheme.typography.titleSmall)
-        if (accounts.isEmpty()) Text(stringResource(Res.string.no_accounts), style = MaterialTheme.typography.bodySmall)
-        accounts.forEach { account ->
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+        Panel {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.size(46.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Avatar(account.avatarUrl)
-                    Column {
-                        Text(account.label())
-                        Text(
-                            stringResource(if (account.needsReconnect) Res.string.needs_reconnect else Res.string.connected),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (account.needsReconnect) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                        )
-                    }
+                    Icon(Icons.Filled.Person, contentDescription = null)
+                    Avatar(accounts.firstNotNullOfOrNull { it.avatarUrl }, 46)
+                }
+                Column {
+                    Text(user, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        stringResource(Res.string.primary_account),
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
-        Text(
-            lastUpdatedText(updatedAt),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (!canWrite) Text(readOnlyText(), style = MaterialTheme.typography.bodySmall)
+        Panel {
+            if (accounts.isEmpty()) {
+                Text(stringResource(Res.string.no_accounts), modifier = Modifier.padding(16.dp), fontSize = 13.sp)
+                PanelDivider()
+            }
+            accounts.forEach { account ->
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 17.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PlatformLogo(account.platform, 32.dp)
+                    Column {
+                        Text(
+                            stringResource(Res.string.account_line, account.name, platformName(account.platform)),
+                            fontSize = 13.sp,
+                            lineHeight = 17.sp,
+                        )
+                        val color = if (account.needsReconnect) MaterialTheme.colorScheme.error else SuccessColor
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.size(7.dp).background(color, CircleShape))
+                            Text(
+                                stringResource(
+                                    if (account.needsReconnect) Res.string.needs_reconnect else Res.string.connected,
+                                ),
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                                color = color,
+                            )
+                        }
+                    }
+                }
+                PanelDivider()
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onConnectAccount).padding(vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val muted = MaterialTheme.colorScheme.onSurfaceVariant
+                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp), tint = muted)
+                Text(stringResource(Res.string.connect_account), fontSize = 13.sp, color = muted)
+            }
+        }
         extras()
-        ActionButton(
-            stringResource(Res.string.clear_cache),
-            "clear" !in busy,
-            content::clearCache,
-            Icons.Filled.Delete,
-            outlined = true,
-        )
-        Text(stringResource(Res.string.clear_cache_help), style = MaterialTheme.typography.bodySmall)
+        Panel {
+            SettingsRow(
+                Icons.Outlined.Delete,
+                stringResource(Res.string.clear_cache),
+                supporting = stringResource(Res.string.clear_cache_help),
+                iconTint = MaterialTheme.colorScheme.error,
+                enabled = "clear" !in busy,
+                onClick = content::clearCache,
+            )
+        }
     }
 }

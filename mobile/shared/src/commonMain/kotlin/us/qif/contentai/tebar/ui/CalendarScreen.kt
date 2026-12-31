@@ -1,5 +1,14 @@
 package us.qif.contentai.tebar.ui
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -77,10 +86,8 @@ import us.qif.contentai.tebar.resources.*
 import us.qif.contentai.tebar.state.ContentStateHolder
 
 private val calendarViewOptions = listOf(
-    CalendarViewMode.Month,
-    CalendarViewMode.History,
     CalendarViewMode.Schedule,
-    CalendarViewMode.Week,
+    CalendarViewMode.History,
     CalendarViewMode.ThreeDays,
     CalendarViewMode.Day,
 )
@@ -95,12 +102,16 @@ internal class CalendarViewState(today: LocalDate) {
 internal fun today(): LocalDate = Clock.System.now().toLocalDateTime(deviceTimeZone).date
 
 @Composable
-@OptIn(ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalMaterial3Api::class)
 internal fun CalendarScreen(
     content: ContentStateHolder,
     view: CalendarViewState,
     onPost: (String) -> Unit,
     refreshTick: Int,
+    canWrite: Boolean,
+    search: String?,
+    onSearch: (String?) -> Unit,
+    onCreate: () -> Unit,
 ) {
     val posts by content.posts.collectAsState()
     val accounts by content.accounts.collectAsState()
@@ -129,47 +140,50 @@ internal fun CalendarScreen(
     val updatedAt by remember(fetch) { content.lastSync("range:${fetch?.first}:${fetch?.second}") }.collectAsState(null)
 
     val range = remember(anchorDate, viewMode) { calendarDateRange(anchorDate, viewMode) }
-    val events = remember(posts, range, view.accountId, zone) {
-        projectCalendarEvents(posts.orEmpty(), range, view.accountId, zone)
+    val events = remember(posts, range, view.accountId, zone, search) {
+        val found = posts.orEmpty().filter { search.isNullOrBlank() || it.content.contains(search.trim(), ignoreCase = true) }
+        projectCalendarEvents(found, range, view.accountId, zone)
     }
     val eventsByDate = remember(events) { events.groupBy(CalendarEvent::date) }
 
+    val refresh = {
+        if (fetch == null) content.loadHistory() else content.refreshRange(fetch.first, fetch.second, true)
+    }
+    val accountPicker: @Composable (Boolean, Modifier) -> Unit = { compact, modifier ->
+        AccountPicker(
+            accounts = accounts,
+            selectedAccount = accounts.firstOrNull { it.id == view.accountId },
+            includeAll = true,
+            compact = compact,
+            onSelect = { account -> view.accountId = account?.id },
+            modifier = modifier,
+        )
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
-        if (viewMode != CalendarViewMode.History) {
-            CalendarDateToolbar(
-                anchorDate = anchorDate,
-                viewMode = viewMode,
-                today = today,
-                onPrevious = { view.anchorDate = moveCalendarAnchor(anchorDate, viewMode, -1) },
-                onNext = { view.anchorDate = moveCalendarAnchor(anchorDate, viewMode, 1) },
-                onToday = { view.anchorDate = today },
-                onBackToMonth = { view.viewMode = CalendarViewMode.Month },
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CalendarViewPicker(
-                viewMode = viewMode,
-                onSelect = { view.viewMode = it },
-                modifier = Modifier.weight(1f),
-            )
-            AccountPicker(
-                accounts = accounts,
-                selectedAccount = accounts.firstOrNull { it.id == view.accountId },
-                includeAll = true,
-                compact = true,
-                onSelect = { account -> view.accountId = account?.id },
-                modifier = Modifier.weight(1f),
-            )
+        search?.let { SearchField(it, onSearch) { onSearch(null) } }
+        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val tabs = listOf(CalendarViewMode.Month, CalendarViewMode.Week)
+                SegmentedTabs(
+                    tabs.map { calendarViewLabel(it) },
+                    selected = tabs.indexOf(viewMode),
+                ) { view.viewMode = tabs[it] }
+                Spacer(Modifier.weight(1f))
+                CalendarViewPicker(viewMode = viewMode, onSelect = { view.viewMode = it })
+                accountPicker(true, Modifier)
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
 
         if (viewMode == CalendarViewMode.Month) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 CalendarEventKind.entries.forEach { kind ->
@@ -177,26 +191,27 @@ internal fun CalendarScreen(
                 }
             }
         }
-
-        if (busy.contains(key)) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
-        }
-        errors[key]?.let { error ->
-            InlineActionNotice(
-                message = error.asText(),
-                actionLabel = stringResource(Res.string.retry),
-                actionIcon = Icons.Filled.Refresh,
-                onAction = {
-                    if (fetch == null) content.loadHistory() else content.refreshRange(fetch.first, fetch.second, true)
-                },
+        if (viewMode != CalendarViewMode.Month) Spacer(Modifier.height(8.dp))
+        if (viewMode != CalendarViewMode.History) {
+            CalendarDateToolbar(
+                anchorDate = anchorDate,
+                viewMode = viewMode,
+                onPrevious = { view.anchorDate = moveCalendarAnchor(anchorDate, viewMode, -1) },
+                onNext = { view.anchorDate = moveCalendarAnchor(anchorDate, viewMode, 1) },
+                onToday = { view.anchorDate = today },
+                onBackToMonth = { view.viewMode = CalendarViewMode.Month },
+                onCreate = onCreate.takeIf { canWrite },
             )
         }
-        if (fetch != null) {
-            Text(
-                lastUpdatedText(updatedAt),
-                modifier = Modifier.padding(horizontal = 16.dp),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        accountPicker(false, Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
+
+        errors[key]?.let { error ->
+            val updated = if (fetch != null) "\n" + lastUpdatedText(updatedAt) else ""
+            InlineActionNotice(
+                message = error.asText() + updated,
+                actionLabel = stringResource(Res.string.retry),
+                actionIcon = Icons.Filled.Refresh,
+                onAction = { refresh() },
             )
         }
 
@@ -211,10 +226,14 @@ internal fun CalendarScreen(
         }
 
         val swipeThresholdPx = with(LocalDensity.current) { 48.dp.toPx() }
+        PullToRefreshBox(
+            isRefreshing = key in busy,
+            onRefresh = { refresh() },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) {
         Box(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
+                .fillMaxSize()
                 .pointerInput(anchorDate, viewMode, swipeThresholdPx) {
                     var horizontalDrag = 0f
                     detectHorizontalDragGestures(
@@ -237,16 +256,21 @@ internal fun CalendarScreen(
             if (posts == null) {
                 androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
             } else if (viewMode == CalendarViewMode.Month) {
-                CalendarMonthGrid(
-                    anchorDate = anchorDate,
-                    selectedDate = anchorDate,
-                    today = today,
-                    eventsByDate = eventsByDate,
-                    onSelectDate = {
-                        view.anchorDate = it
-                        view.viewMode = CalendarViewMode.Day
-                    },
-                )
+                // The grid does not scroll, but it must report a pull so that it can be refreshed.
+                BoxWithConstraints {
+                    val height = maxHeight
+                    Box(Modifier.verticalScroll(rememberScrollState()).height(height)) {
+                        CalendarMonthGrid(
+                            anchorDate = anchorDate,
+                            today = today,
+                            eventsByDate = eventsByDate,
+                            onSelectDate = {
+                                view.anchorDate = it
+                                view.viewMode = CalendarViewMode.Day
+                            },
+                        )
+                    }
+                }
             } else {
                 CalendarAgenda(
                     mode = viewMode,
@@ -260,13 +284,14 @@ internal fun CalendarScreen(
                 )
             }
         }
+        }
     }
 }
 
 @Composable
 private fun CalendarEventKind.color() = when (this) {
-    CalendarEventKind.Published -> MaterialTheme.colorScheme.tertiary
-    CalendarEventKind.Scheduled -> MaterialTheme.colorScheme.primary
+    CalendarEventKind.Published -> SuccessColor
+    CalendarEventKind.Scheduled -> MaterialTheme.colorScheme.tertiary
     CalendarEventKind.Failed -> MaterialTheme.colorScheme.error
 }
 
@@ -291,14 +316,14 @@ private fun CalendarMonthLegendItem(color: androidx.compose.ui.graphics.Color, l
 private fun CalendarDateToolbar(
     anchorDate: LocalDate,
     viewMode: CalendarViewMode,
-    today: LocalDate,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onToday: () -> Unit,
     onBackToMonth: () -> Unit,
+    onCreate: (() -> Unit)?,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (viewMode == CalendarViewMode.Day) {
@@ -306,27 +331,30 @@ private fun CalendarDateToolbar(
                 Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(Res.string.calendar_back_to_month))
             }
         }
-        if (viewMode != CalendarViewMode.History) {
-            IconButton(onClick = onPrevious) {
+        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onPrevious, modifier = Modifier.size(36.dp)) {
                 Icon(Icons.Filled.ChevronLeft, contentDescription = stringResource(Res.string.calendar_previous_period))
             }
-        }
-        Text(
-            text = calendarPeriodLabel(anchorDate, viewMode),
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (viewMode != CalendarViewMode.History) {
-            IconButton(onClick = onNext) {
+            val todayLabel = stringResource(Res.string.calendar_today)
+            Text(
+                text = calendarPeriodLabel(anchorDate, viewMode),
+                // Tapping the month or day name goes back to today.
+                modifier = Modifier.weight(1f, fill = false).clickable(onClickLabel = todayLabel, onClick = onToday),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            IconButton(onClick = onNext, modifier = Modifier.size(36.dp)) {
                 Icon(Icons.Filled.ChevronRight, contentDescription = stringResource(Res.string.calendar_next_period))
             }
-            androidx.compose.material3.TextButton(onClick = onToday, enabled = anchorDate != today) {
-                Icon(Icons.Filled.CalendarToday, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.size(4.dp))
-                Text(stringResource(Res.string.calendar_today))
-            }
+        }
+        if (onCreate != null) {
+            Pill(
+                stringResource(Res.string.create),
+                leading = { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                onClick = onCreate,
+            )
         }
     }
 }
@@ -335,28 +363,22 @@ private fun CalendarDateToolbar(
 private fun CalendarViewPicker(
     viewMode: CalendarViewMode,
     onSelect: (CalendarViewMode) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    Box(modifier = modifier) {
-        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.size(6.dp))
-            Text(
-                text = calendarViewLabel(viewMode),
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Icon(Icons.Filled.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
-        }
+    // Month and week have their own tabs; this chip holds the other views.
+    val other = viewMode != CalendarViewMode.Month && viewMode != CalendarViewMode.Week
+    Box {
+        Pill(
+            calendarViewLabel(if (other) viewMode else CalendarViewMode.Schedule),
+            selected = other,
+        ) { expanded = true }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
         calendarViewOptions.forEach { mode ->
                 DropdownMenuItem(
                     text = { Text(calendarViewLabel(mode)) },
                     leadingIcon = {
                         Icon(
-                            if (mode == CalendarViewMode.Month) Icons.Filled.CalendarMonth else Icons.Filled.Event,
+                            Icons.Filled.Event,
                             contentDescription = null,
                         )
                     },
@@ -431,15 +453,14 @@ private fun CalendarDateStrip(
 @Composable
 private fun CalendarMonthGrid(
     anchorDate: LocalDate,
-    selectedDate: LocalDate,
     today: LocalDate,
     eventsByDate: Map<LocalDate, List<CalendarEvent>>,
     onSelectDate: (LocalDate) -> Unit,
 ) {
     val weeks = remember(anchorDate.year, anchorDate.month) { calendarMonthGrid(anchorDate) }
     Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 7.dp, vertical = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Row(modifier = Modifier.fillMaxWidth()) {
             (0..6).forEach { day ->
@@ -453,7 +474,7 @@ private fun CalendarMonthGrid(
             }
         }
         weeks.forEach { week ->
-            Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Row(modifier = Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 week.forEach { date ->
                     val outsideMonth = date.month != anchorDate.month || date.year != anchorDate.year
                     val dateEvents = eventsByDate[date].orEmpty()
@@ -472,14 +493,14 @@ private fun CalendarMonthGrid(
                         shape = RoundedCornerShape(8.dp),
                         color = when {
                             date == today -> MaterialTheme.colorScheme.primaryContainer
-                            date == selectedDate && !outsideMonth -> MaterialTheme.colorScheme.secondaryContainer
-                            outsideMonth -> MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
+                            outsideMonth -> MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)
                             else -> MaterialTheme.colorScheme.surface
                         },
+                        border = if (date == today) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
                     ) {
                         Column(
-                            modifier = Modifier.fillMaxSize().padding(start = 3.dp, top = 2.dp, end = 2.dp, bottom = 2.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.fillMaxSize().padding(start = 6.dp, top = 5.dp, end = 4.dp, bottom = 6.dp),
+                            verticalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
                                 date.day.toString(),
@@ -491,10 +512,14 @@ private fun CalendarMonthGrid(
                                 },
                             )
                             if (dateEvents.isNotEmpty()) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
+                                ) {
                                     dateEvents.take(3).forEach { event ->
                                         Box(
-                                            Modifier.size(5.dp).background(
+                                            Modifier.size(6.dp).background(
                                                 event.kind.color(),
                                                 CircleShape,
                                             ),

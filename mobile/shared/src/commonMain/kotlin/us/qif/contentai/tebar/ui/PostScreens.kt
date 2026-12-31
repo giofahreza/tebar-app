@@ -1,5 +1,13 @@
 package us.qif.contentai.tebar.ui
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,13 +23,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Article
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -45,13 +51,22 @@ import us.qif.contentai.tebar.state.ContentStateHolder
 import us.qif.contentai.tebar.state.PostFilter
 
 @Composable
-internal fun PostsScreen(content: ContentStateHolder, onPost: (String) -> Unit, refreshTick: Int) {
+@OptIn(ExperimentalMaterial3Api::class)
+internal fun PostsScreen(
+    content: ContentStateHolder,
+    onPost: (String) -> Unit,
+    refreshTick: Int,
+    canWrite: Boolean,
+    search: String?,
+    onSearch: (String?) -> Unit,
+    onCreate: () -> Unit,
+) {
     val posts by content.posts.collectAsState()
     val accounts by content.accounts.collectAsState()
     val busy by content.busy.collectAsState()
     val errors by content.errors.collectAsState()
     val cursors by content.cursors.collectAsState()
-    var filter by rememberSaveable { mutableStateOf(PostFilter.Scheduled) }
+    var filter by rememberSaveable { mutableStateOf(PostFilter.All) }
     var accountId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val lastTick = remember { mutableStateOf(refreshTick) }
@@ -63,69 +78,96 @@ internal fun PostsScreen(content: ContentStateHolder, onPost: (String) -> Unit, 
 
     val statuses = filter.statuses.map { status -> PostStatus.entries.first { it.name.equals(status, ignoreCase = true) } }
     val visible = posts.orEmpty()
-        .filter { it.status in statuses }
+        .filter { it.status in statuses || (filter == PostFilter.All && it.status == PostStatus.Publishing) }
         .filter { post -> accountId == null || post.targets.any { it.accountId == accountId } }
+        .filter { post -> post.matches(search) }
         // Scheduled posts read soonest first, everything else newest first.
         .let { list -> if (filter == PostFilter.Scheduled) list.sortedBy(Post::effectiveAt) else list }
     val key = "posts:${filter.name}"
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        item {
+    Column(modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+            search?.let { SearchField(it, onSearch) { onSearch(null) } }
             Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 11.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 PostFilter.entries.forEach { option ->
-                    FilterChip(
-                        selected = option == filter,
-                        onClick = { filter = option },
-                        label = { Text(option.label()) },
-                    )
+                    Pill(option.label(), selected = option == filter, round = true) { filter = option }
                 }
             }
-        }
-        item {
             AccountPicker(
                 accounts = accounts,
                 selectedAccount = accounts.firstOrNull { it.id == accountId },
                 includeAll = true,
                 onSelect = { accountId = it?.id },
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
             )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
-        if (key in busy) item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
-        errors[key]?.let { error ->
-            item {
-                InlineActionNotice(
-                    message = error.asText(),
-                    actionLabel = stringResource(Res.string.retry),
-                    actionIcon = Icons.Filled.Refresh,
-                    onAction = { content.refreshPosts(filter, force = true) },
-                )
-            }
-        }
-        if (posts != null && visible.isEmpty() && key !in busy) {
-            item { ActionEmptyState(icon = Icons.Filled.Article, title = stringResource(Res.string.posts_empty)) }
-        }
-        items(visible, key = { it.id }) { post -> PostCard(post) { onPost(post.id) } }
-        if (content.hasMore(filter, cursors)) {
-            item {
-                OutlinedButton(
-                    onClick = { content.loadMorePosts(filter) },
-                    enabled = key !in busy,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(Res.string.load_more)) }
+        PullToRefreshBox(
+            isRefreshing = key in busy,
+            onRefresh = { content.refreshPosts(filter, force = true) },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                errors[key]?.let { error ->
+                    item {
+                        InlineActionNotice(
+                            message = error.asText(),
+                            actionLabel = stringResource(Res.string.retry),
+                            actionIcon = Icons.Filled.Refresh,
+                            onAction = { content.refreshPosts(filter, force = true) },
+                        )
+                    }
+                }
+                if (posts != null && visible.isEmpty() && key !in busy) {
+                    item {
+                        BigEmptyState(
+                            Icons.Outlined.Description,
+                            stringResource(Res.string.posts_none_title),
+                            stringResource(Res.string.posts_none_body),
+                            modifier = Modifier.fillParentMaxHeight(1f),
+                        ) {
+                            if (canWrite) {
+                                Pill(
+                                    stringResource(Res.string.create_post),
+                                    modifier = Modifier.padding(top = 16.dp),
+                                    filled = true,
+                                    leading = { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                    onClick = onCreate,
+                                )
+                            }
+                        }
+                    }
+                }
+                items(visible, key = { it.id }) { post -> PostCard(post) { onPost(post.id) } }
+                if (content.hasMore(filter, cursors)) {
+                    item {
+                        OutlinedButton(
+                            onClick = { content.loadMorePosts(filter) },
+                            enabled = key !in busy,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(stringResource(Res.string.load_more)) }
+                    }
+                }
             }
         }
     }
 }
 
+private fun Post.matches(search: String?): Boolean =
+    search.isNullOrBlank() || content.contains(search.trim(), ignoreCase = true) ||
+        targets.any { it.name.contains(search.trim(), ignoreCase = true) }
+
 @Composable
 private fun PostFilter.label(): String = stringResource(
     when (this) {
+        PostFilter.All -> Res.string.filter_all
         PostFilter.Scheduled -> Res.string.filter_scheduled
         PostFilter.Drafts -> Res.string.filter_drafts
         PostFilter.Published -> Res.string.filter_published

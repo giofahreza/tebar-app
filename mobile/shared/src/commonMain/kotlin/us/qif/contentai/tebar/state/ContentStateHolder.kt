@@ -18,6 +18,7 @@ import us.qif.contentai.tebar.model.Comment
 import us.qif.contentai.tebar.model.Post
 
 enum class PostFilter(internal val statuses: List<String>) {
+    All(listOf("scheduled", "draft", "published", "failed", "partial")),
     Scheduled(listOf("scheduled")),
     Drafts(listOf("draft")),
     Published(listOf("published")),

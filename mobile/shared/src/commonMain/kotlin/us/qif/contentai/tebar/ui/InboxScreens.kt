@@ -79,28 +79,30 @@ internal fun MessagesList(
     val key = inbox.listKey(done)
     val visible = conversations.filter { it.done == done && (accountId == null || it.accountId == accountId) }
 
-    ScreenList(key in busy, errors[key], { inbox.refresh(done, true) }, updatedAt, showUpdated = !done) {
-        item { header() }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(!done, { done = false }, { Text(stringResource(Res.string.filter_open)) })
-                FilterChip(done, { done = true }, { Text(stringResource(Res.string.filter_done)) })
-            }
-        }
-        item {
+    Column(modifier = Modifier.fillMaxSize()) {
+        InboxFilters(header, stringResource(Res.string.filter_open), done, { done = it }) { modifier ->
             AccountPicker(
                 accounts = accounts,
                 selectedAccount = accounts.firstOrNull { it.id == accountId },
                 onSelect = { accountId = it?.id },
+                modifier = modifier,
             )
         }
-        if (visible.isEmpty() && key !in busy) {
-            item { ActionEmptyState(icon = Icons.Filled.Forum, title = stringResource(Res.string.messages_empty)) }
+        ScreenList(key in busy, errors[key], { inbox.refresh(done, true) }, updatedAt, showUpdated = !done && errors[key] != null) {
+            if (visible.isEmpty() && key !in busy) {
+                item {
+                    BigEmptyState(
+                        Icons.Filled.Forum,
+                        stringResource(Res.string.messages_empty),
+                        modifier = Modifier.fillParentMaxHeight(0.9f),
+                    )
+                }
+            }
+            items(visible.size, key = { visible[it].id }) { index ->
+                ConversationCard(visible[index]) { onOpen(visible[index].id) }
+            }
+            if (key in cursors) item { LoadMoreButton(key !in busy) { inbox.loadMore(done) } }
         }
-        items(visible.size, key = { visible[it].id }) { index ->
-            ConversationCard(visible[index]) { onOpen(visible[index].id) }
-        }
-        if (key in cursors) item { LoadMoreButton(key !in busy) { inbox.loadMore(done) } }
     }
 }
 

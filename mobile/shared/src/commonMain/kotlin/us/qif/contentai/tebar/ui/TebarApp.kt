@@ -1,5 +1,35 @@
 package us.qif.contentai.tebar.ui
 
+import us.qif.contentai.tebar.state.ContentStateHolder
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -10,26 +40,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.PermMedia
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Badge
@@ -70,24 +94,54 @@ internal enum class Destination {
     Ideas, Media, Conversation, SavedReplies, Statistics, Automations, Automation, Links, Link,
 }
 
-private class NavItem(val destination: Destination, val label: StringResource, val icon: ImageVector)
+private class NavItem(
+    val destination: Destination,
+    val label: StringResource,
+    val icon: ImageVector,
+    val selectedIcon: ImageVector,
+)
 
 private val navItems = listOf(
-    NavItem(Destination.Home, Res.string.home, Icons.Filled.Home),
-    NavItem(Destination.Calendar, Res.string.calendar, Icons.Filled.DateRange),
-    NavItem(Destination.Posts, Res.string.posts, Icons.AutoMirrored.Filled.List),
-    NavItem(Destination.Comments, Res.string.comments, Icons.Filled.Forum),
-    NavItem(Destination.Settings, Res.string.settings, Icons.Filled.Settings),
+    NavItem(Destination.Home, Res.string.home, Icons.Outlined.Home, Icons.Filled.Home),
+    NavItem(Destination.Calendar, Res.string.calendar, Icons.Outlined.CalendarToday, Icons.Filled.CalendarToday),
+    NavItem(Destination.Posts, Res.string.posts, Icons.AutoMirrored.Filled.FormatListBulleted, Icons.AutoMirrored.Filled.FormatListBulleted),
+    NavItem(Destination.Comments, Res.string.comments, Icons.Outlined.ChatBubbleOutline, Icons.Filled.ChatBubble),
+    NavItem(Destination.Settings, Res.string.settings, Icons.Outlined.Settings, Icons.Filled.Settings),
 )
 
 @Composable
-private fun NavIcon(item: NavItem, openComments: Int?) {
+private fun NavIcon(item: NavItem, selected: Boolean, openComments: Int?) {
     val count = openComments?.takeIf { item.destination == Destination.Comments && it > 0 }
+    val icon = if (selected) item.selectedIcon else item.icon
     if (count == null) {
-        Icon(item.icon, contentDescription = null)
+        Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
     } else {
         BadgedBox(badge = { Badge { Text(if (count > 99) "99+" else count.toString()) } }) {
-            Icon(item.icon, contentDescription = null)
+            Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
+        }
+    }
+}
+
+@Composable
+private fun BottomBar(root: Destination, openComments: Int?, onSelect: (Destination) -> Unit) {
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Row(modifier = Modifier.fillMaxWidth().navigationBarsPadding().height(54.dp).padding(top = 4.dp).selectableGroup()) {
+            navItems.forEach { item ->
+                val selected = root == item.destination
+                val color = if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxHeight()
+                        .selectable(selected = selected, role = Role.Tab) { onSelect(item.destination) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+                ) {
+                    CompositionLocalProvider(LocalContentColor provides color) {
+                        NavIcon(item, selected, openComments)
+                        Text(stringResource(item.label), fontSize = 11.sp, maxLines = 1)
+                    }
+                }
+            }
         }
     }
 }
@@ -132,6 +186,8 @@ private fun MainScreen(signedIn: SignedIn, onSignOut: () -> Unit, openUrl: (Stri
     val pages = rememberSaveableStateHolder()
     var refreshTick by rememberSaveable { mutableStateOf(0) }
     var signOutStage by rememberSaveable { mutableStateOf(0) }
+    // The text being searched for on the open main page; null while search is closed.
+    var search by rememberSaveable { mutableStateOf<String?>(null) }
     val calendarView = remember(signedIn) { CalendarViewState(today()) }
     val snackbar = remember { SnackbarHostState() }
     var message by remember { mutableStateOf<UiMessage?>(null) }
@@ -152,6 +208,7 @@ private fun MainScreen(signedIn: SignedIn, onSignOut: () -> Unit, openUrl: (Stri
         }
     }
     fun openRoot(target: Destination) {
+        if (target != root) search = null
         stack.drop(1).forEach { pages.removeState(it) }
         stack = listOf(entry(target))
     }
@@ -174,63 +231,92 @@ private fun MainScreen(signedIn: SignedIn, onSignOut: () -> Unit, openUrl: (Stri
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    if (nested) {
-                        IconButton(onClick = ::back) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.navigate_back))
-                        }
+            val toggleSearch = { search = if (search == null) "" else null }
+            val searchAction: @Composable () -> Unit = {
+                HeaderIcon(Icons.Outlined.Search, stringResource(Res.string.search), toggleSearch)
+            }
+            if (!nested && destination == Destination.Home) {
+                PageHeader(
+                    stringResource(Res.string.home),
+                    leading = {
+                        HomeMenu(
+                            content,
+                            onStatistics = { push(Destination.Statistics) },
+                            onIdeas = { push(Destination.Ideas) },
+                            onMedia = { push(Destination.Media) },
+                        )
+                    },
+                ) {
+                    HeaderIcon(Icons.Outlined.Notifications, stringResource(Res.string.notifications)) {
+                        openRoot(Destination.Settings)
                     }
-                },
-                title = {
-                    Text(stringResource(destination.title()), style = MaterialTheme.typography.titleLarge, maxLines = 1)
-                },
-                actions = {
-                    if (destination == Destination.Home) {
-                        IconButton(onClick = { push(Destination.Statistics) }) {
-                            Icon(Icons.Filled.BarChart, contentDescription = stringResource(Res.string.statistics))
-                        }
+                }
+            } else if (!nested && destination == Destination.Calendar) {
+                PageHeader(stringResource(Res.string.calendar)) {
+                    searchAction()
+                    if (canWrite) {
+                        HeaderIcon(Icons.Filled.Add, stringResource(Res.string.new_post)) { push(Destination.Compose) }
                     }
-                    if (destination == Destination.Posts) {
-                        IconButton(onClick = { push(Destination.Ideas) }) {
-                            Icon(Icons.Filled.Lightbulb, contentDescription = stringResource(Res.string.ideas))
-                        }
-                        IconButton(onClick = { push(Destination.Media) }) {
-                            Icon(Icons.Filled.PermMedia, contentDescription = stringResource(Res.string.media_library))
-                        }
+                }
+            } else if (!nested && destination == Destination.Posts) {
+                PageHeader(stringResource(Res.string.posts)) {
+                    searchAction()
+                    if (canWrite) {
+                        Pill(
+                            stringResource(Res.string.new_post),
+                            modifier = Modifier.padding(start = 6.dp, end = 8.dp),
+                            filled = true,
+                            leading = { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        ) { push(Destination.Compose) }
                     }
-                    when (destination) {
-                        Destination.Home -> IconButton(onClick = { content.refreshHome(force = true) }) {
-                            Icon(Icons.Filled.Refresh, contentDescription = stringResource(Res.string.refresh))
+                }
+            } else if (!nested && destination == Destination.Comments) {
+                PageHeader(stringResource(Res.string.comments_messages)) {
+                    if (!messagesShown) searchAction()
+                    CommentsMenu(
+                        refreshLabel = stringResource(if (messagesShown) Res.string.refresh else Res.string.load_latest),
+                        onRefresh = { refreshTick++ },
+                        onSavedReplies = { push(Destination.SavedReplies) },
+                    )
+                }
+            } else if (!nested && destination == Destination.Settings) {
+                PageHeader(stringResource(Res.string.settings)) {
+                    Pill(
+                        stringResource(Res.string.sign_out),
+                        modifier = Modifier.padding(end = 8.dp),
+                        leading = {
+                            Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                    ) { signOutStage = 1 }
+                }
+            } else {
+                TopAppBar(
+                    navigationIcon = {
+                        if (nested) {
+                            IconButton(onClick = ::back) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.navigate_back))
+                            }
                         }
-                        Destination.Calendar, Destination.Posts, Destination.Ideas, Destination.Media,
-                        Destination.Statistics, Destination.Automations, Destination.Links,
-                        Destination.SavedReplies,
-                        -> IconButton(onClick = { refreshTick++ }) {
-                            Icon(Icons.Filled.Sync, contentDescription = stringResource(Res.string.refresh))
+                    },
+                    title = {
+                        Text(stringResource(destination.title()), style = MaterialTheme.typography.titleLarge, maxLines = 1)
+                    },
+                    actions = {
+                        when (destination) {
+                            Destination.Ideas, Destination.Media,
+                            Destination.Statistics, Destination.Automations, Destination.Links,
+                            Destination.SavedReplies,
+                            -> IconButton(onClick = { refreshTick++ }) {
+                                Icon(Icons.Filled.Sync, contentDescription = stringResource(Res.string.refresh))
+                            }
+                            else -> Unit
                         }
-                        Destination.Comments -> IconButton(onClick = { refreshTick++ }) {
-                            Icon(
-                                Icons.Filled.Sync,
-                                contentDescription = stringResource(
-                                    if (messagesShown) Res.string.refresh else Res.string.load_latest,
-                                ),
-                            )
-                        }
-                        else -> Unit
-                    }
-                    if (canWrite && destination in setOf(Destination.Home, Destination.Calendar, Destination.Posts)) {
-                        IconButton(onClick = { push(Destination.Compose) }) {
-                            Icon(Icons.Filled.Add, contentDescription = stringResource(Res.string.new_post))
-                        }
-                    }
-                    IconButton(onClick = { signOutStage = 1 }) {
-                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = stringResource(Res.string.disconnect))
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-            )
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+                )
+            }
         },
     ) { innerPadding ->
         BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
@@ -244,7 +330,7 @@ private fun MainScreen(signedIn: SignedIn, onSignOut: () -> Unit, openUrl: (Stri
                             NavigationRailItem(
                                 selected = root == item.destination,
                                 onClick = { openRoot(item.destination) },
-                                icon = { NavIcon(item, openComments) },
+                                icon = { NavIcon(item, root == item.destination, openComments) },
                                 label = { Text(stringResource(item.label)) },
                             )
                         }
@@ -256,30 +342,37 @@ private fun MainScreen(signedIn: SignedIn, onSignOut: () -> Unit, openUrl: (Stri
                         CompositionLocalProvider(LocalCanDelete provides canDelete) {
                         pages.SaveableStateProvider(current) {
                         when (destination) {
-                            Destination.Home -> HomeScreen(content, openPost) { openRoot(Destination.Calendar) }
-                            Destination.Calendar -> CalendarScreen(content, calendarView, openPost, refreshTick)
-                            Destination.Posts -> PostsScreen(content, openPost, refreshTick)
+                            Destination.Home -> HomeScreen(content, openPost, canWrite) { push(Destination.Compose) }
+                            Destination.Calendar -> CalendarScreen(
+                                content, calendarView, openPost, refreshTick, canWrite, search,
+                                onSearch = { search = it },
+                                onCreate = { push(Destination.Compose) },
+                            )
+                            Destination.Posts -> PostsScreen(content, openPost, refreshTick, canWrite, search, { search = it }) {
+                                push(Destination.Compose)
+                            }
                             Destination.Comments -> {
                                 val accounts by content.accounts.collectAsState()
                                 val switch: @Composable () -> Unit = {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        FilterChip(!messagesShown, { messagesShown = false }, {
-                                            Text(stringResource(Res.string.comments))
-                                        })
-                                        FilterChip(messagesShown, { messagesShown = true }, {
-                                            Text(stringResource(Res.string.messages))
-                                        })
-                                    }
+                                    SegmentedTabs(
+                                        listOf(stringResource(Res.string.comments), stringResource(Res.string.messages)),
+                                        selected = if (messagesShown) 1 else 0,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        fill = true,
+                                    ) { messagesShown = it == 1 }
                                 }
                                 if (messagesShown) {
                                     MessagesList(signedIn.inbox, accounts, refreshTick, switch) {
                                         push(Destination.Conversation, it)
                                     }
                                 } else {
-                                    CommentsScreen(content, { push(Destination.CommentDetail, it) }, refreshTick, switch)
+                                    CommentsScreen(
+                                        content, { push(Destination.CommentDetail, it) }, refreshTick, switch,
+                                        search, { search = it },
+                                    )
                                 }
                             }
-                            Destination.Settings -> SettingsScreen(content) {
+                            Destination.Settings -> SettingsScreen(content, onConnectAccount = { openUrl(DASHBOARD_URL) }) {
                                 SettingsExtras(
                                     signedIn.notifications,
                                     onSavedReplies = { push(Destination.SavedReplies) },
@@ -348,18 +441,7 @@ private fun MainScreen(signedIn: SignedIn, onSignOut: () -> Unit, openUrl: (Stri
                         // Above the navigation bar, so a message never blocks it.
                         SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter))
                     }
-                    if (!rail) {
-                        NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                            navItems.forEach { item ->
-                                NavigationBarItem(
-                                    selected = root == item.destination,
-                                    onClick = { openRoot(item.destination) },
-                                    icon = { NavIcon(item, openComments) },
-                                    label = { Text(stringResource(item.label), maxLines = 1) },
-                                )
-                            }
-                        }
-                    }
+                    if (!rail) BottomBar(root, openComments, ::openRoot)
                 }
             }
         }
@@ -419,4 +501,43 @@ private fun Destination.title(): StringResource = when (this) {
     Destination.Automation -> Res.string.automation
     Destination.Links -> Res.string.short_links
     Destination.Link -> Res.string.short_link
+}
+
+/** Accounts are connected on the web; the API has no way to do it for the signed-in user. */
+private const val DASHBOARD_URL = "https://publish.tebar.app"
+
+/** The photo at the top of Home, which also opens the pages that have no place of their own. */
+@Composable
+private fun HomeMenu(content: ContentStateHolder, onStatistics: () -> Unit, onIdeas: () -> Unit, onMedia: () -> Unit) {
+    val accounts by content.accounts.collectAsState()
+    var open by remember { mutableStateOf(false) }
+    val label = stringResource(Res.string.account_menu)
+    Box {
+        Box(
+            Modifier.size(34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
+                .clickable { open = true }
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.Person, contentDescription = null, modifier = Modifier.size(20.dp))
+            Avatar(accounts.firstNotNullOfOrNull { it.avatarUrl }, 34)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem({ Text(stringResource(Res.string.statistics)) }, { open = false; onStatistics() })
+            DropdownMenuItem({ Text(stringResource(Res.string.ideas)) }, { open = false; onIdeas() })
+            DropdownMenuItem({ Text(stringResource(Res.string.media_library)) }, { open = false; onMedia() })
+        }
+    }
+}
+
+@Composable
+private fun CommentsMenu(refreshLabel: String, onRefresh: () -> Unit, onSavedReplies: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        HeaderIcon(Icons.Outlined.Tune, stringResource(Res.string.filters)) { open = true }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem({ Text(refreshLabel) }, { open = false; onRefresh() })
+            DropdownMenuItem({ Text(stringResource(Res.string.saved_replies)) }, { open = false; onSavedReplies() })
+        }
+    }
 }

@@ -1,11 +1,25 @@
 package us.qif.contentai.tebar.ui
 
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.SmartToy
-import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -39,16 +53,64 @@ internal fun SettingsExtras(
         denied = !granted
         if (granted) notifications.set(true)
     }
-    IconTextButton(stringResource(Res.string.saved_replies), Icons.AutoMirrored.Filled.Chat, onSavedReplies)
-    IconTextButton(stringResource(Res.string.automations), Icons.Filled.SmartToy, onAutomations)
-    IconTextButton(stringResource(Res.string.short_links), Icons.Filled.Link, onLinks)
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(Res.string.notifications), modifier = Modifier.weight(1f))
-        Switch(checked = enabled, onCheckedChange = { if (it) ask() else notifications.set(false) })
+    Panel {
+        SettingsRow(Icons.Outlined.ChatBubbleOutline, stringResource(Res.string.saved_replies), onClick = onSavedReplies)
+        PanelDivider()
+        SettingsRow(Icons.Outlined.Bolt, stringResource(Res.string.automations), onClick = onAutomations)
+        PanelDivider()
+        SettingsRow(Icons.Outlined.Link, stringResource(Res.string.short_links), onClick = onLinks)
     }
-    Text(
-        stringResource(if (denied) Res.string.notifications_denied else Res.string.notifications_help),
-        style = MaterialTheme.typography.bodySmall,
-        color = if (denied) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    Panel {
+        SettingsRow(
+            Icons.Outlined.Notifications,
+            stringResource(Res.string.notifications),
+            supporting = stringResource(if (denied) Res.string.notifications_denied else Res.string.notifications_help),
+            supportingColor = if (denied) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        ) {
+            Switch(
+                checked = enabled,
+                onCheckedChange = { if (it) ask() else notifications.set(false) },
+                colors = SwitchDefaults.colors(
+                    checkedTrackColor = Color(0xFFAEB6C2),
+                    checkedThumbColor = MaterialTheme.colorScheme.surface,
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun PanelDivider() {
+    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+/** One line of a settings panel: an icon, a title, maybe a second line, and something at the end. */
+@Composable
+internal fun SettingsRow(
+    icon: ImageVector,
+    title: String,
+    supporting: String? = null,
+    iconTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    supportingColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    enabled: Boolean = true,
+    onClick: (() -> Unit)? = null,
+    end: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .then(onClick?.let { Modifier.clickable(enabled = enabled, onClick = it) } ?: Modifier)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = iconTint)
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, fontSize = 14.sp)
+            supporting?.let { Text(it, fontSize = 12.sp, lineHeight = 16.sp, color = supportingColor) }
+        }
+        when {
+            end != null -> end()
+            supporting == null -> Icon(Icons.Filled.ChevronRight, contentDescription = null, modifier = Modifier.size(20.dp))
+        }
+    }
 }
