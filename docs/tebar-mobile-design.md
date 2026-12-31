@@ -38,7 +38,7 @@ The goal of the app, meaning what it should do that the web dashboard does not, 
 | Accounts | See connected social accounts and which need reconnecting | View |
 | Calendar | Schedule, day, 3-day, week, month and history views of posts, filtered by account | View cached ranges |
 | Post detail | Text, media, status per account, errors, links to the live post | View |
-| Compose | Text, photos and videos, choose accounts, different text per account, publish now, schedule, or save a draft (not possible with the API, see section 13) | Unsent text is kept |
+| Compose | Text, photos and videos, choose accounts, different text per account, publish now or schedule | Unsent text is kept |
 | Manage posts | Edit or cancel a scheduled post, retry failed accounts | No |
 | Comments | List needing a reply, reply, mark done, hide, like | View |
 | Settings | Last sync time, clear cache, sign out | Yes |
@@ -365,7 +365,7 @@ Base URL `https://api.tebar.app`. Header on every call: `Authorization: Bearer <
 | GET | `/v1/posts` | read | Home, calendar, Posts tab, drafts |
 | GET | `/v1/posts/counts` | read | Scheduled count on Home |
 | GET | `/v1/posts/{id}` | read | Post detail, status after publish |
-| POST | `/v1/posts` | write | Publish, schedule, save draft (draft not possible, see section 13) |
+| POST | `/v1/posts` | write | Publish, schedule |
 | PATCH | `/v1/posts/{id}` | write | Edit scheduled, draft or failed post |
 | DELETE | `/v1/posts/{id}` | write | Cancel |
 | POST | `/v1/posts/{id}/retry` | write | Retry failed accounts |
@@ -453,7 +453,6 @@ The rate limit is 60 requests a minute plus 5 per active social account, shared 
 
 | Plan | Built | Why |
 |---|---|---|
-| Save a draft on Tebar | **Not possible with the API.** Existing drafts can be viewed, edited and canceled. | The create endpoint has no field for saving a draft. On the real service `draft: true` and `status: "draft"` were ignored and the post was scheduled. Without `scheduled_at` it publishes at once. |
 | Posting quota in Compose | Shown when the platform reports one | The spec does not define the response. Both shapes the app reads (`used`/`limit`, and Meta's `quota_usage`/`quota_total`) are assumptions; LinkedIn and TikTok answer `422 not_supported`. |
 | Pull to refresh | Refresh button in the top bar | Matches `content-ai`. |
 | iOS stays possible | No iOS target declared | It cannot be built on this Linux machine. |
@@ -495,7 +494,6 @@ New pages open from: Ideas and Media from the Posts top bar; Statistics from the
 | Plans | DMs, automations and links may need a paid plan. The app shows a message when Tebar refuses. |
 | Sign-in | API key, or "Sign in with Tebar" (OAuth with PKCE, redirect `us.qif.contentai.tebar://oauth`). A new client is registered at each sign-in. |
 | Suspended account | Writing is turned off after Tebar says so; deleting and canceling stay. |
-| Server drafts | Cannot be created, see section 13. |
 
 ### Verification
 
