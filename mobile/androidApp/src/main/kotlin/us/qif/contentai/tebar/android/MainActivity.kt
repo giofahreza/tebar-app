@@ -8,9 +8,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import us.qif.contentai.tebar.ui.TebarApp
 
+/** The surface colour of the app theme. */
+private const val SYSTEM_BAR_COLOR = 0xFF131D27.toInt()
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The system bars continue the app's header and bottom bar.
+        window.statusBarColor = SYSTEM_BAR_COLOR
+        window.navigationBarColor = SYSTEM_BAR_COLOR
         val graph = (application as TebarApplication).graph
         setContent {
             TebarApp(graph = graph, openUrl = ::openWebPage, openSignIn = ::openPage)

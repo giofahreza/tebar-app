@@ -1,5 +1,8 @@
 package us.qif.contentai.tebar.ui
 
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -98,19 +101,30 @@ internal fun AccountPicker(
 ) {
     var expanded by remember { mutableStateOf(false) }
     androidx.compose.foundation.layout.Box(modifier = modifier) {
-        OutlinedButton(
-            onClick = { expanded = true },
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = if (compact) 12.dp else 24.dp),
+        val shown = if (selectedAccount != null) listOf(selectedAccount.platform) else accounts.map { it.platform }.distinct().take(3)
+        Row(
+            modifier = Modifier.then(if (compact) Modifier else Modifier.fillMaxWidth())
+                .clip(ControlShape)
+                .border(1.dp, MaterialTheme.colorScheme.outline, ControlShape)
+                .clickable(role = Role.Button) { expanded = true }
+                .height(36.dp)
+                .padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Filled.FilterList, contentDescription = null, modifier = Modifier.size(18.dp))
+            if (compact) {
+                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+            } else {
+                shown.forEach { PlatformLogo(it) }
+            }
             Text(
                 selectedAccount?.label() ?: stringResource(Res.string.all_accounts),
-                modifier = Modifier.weight(1f).padding(start = 6.dp),
+                modifier = if (compact) Modifier else Modifier.weight(1f).padding(start = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
-            Icon(Icons.Filled.ExpandMore, contentDescription = null)
+            if (!compact) Icon(Icons.Filled.ExpandMore, contentDescription = null, modifier = Modifier.size(18.dp))
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             if (includeAll) {
@@ -123,7 +137,7 @@ internal fun AccountPicker(
             accounts.forEach { account ->
                 DropdownMenuItem(
                     text = { Text(account.label()) },
-                    leadingIcon = { Icon(Icons.Filled.FilterList, contentDescription = null) },
+                    leadingIcon = { PlatformLogo(account.platform) },
                     onClick = { expanded = false; onSelect(account) },
                 )
             }

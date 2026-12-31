@@ -1,5 +1,13 @@
 package us.qif.contentai.tebar.ui
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,11 +59,14 @@ import us.qif.contentai.tebar.state.ContentStateHolder
 import us.qif.contentai.tebar.state.LibraryStateHolder
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 internal fun CommentsScreen(
     content: ContentStateHolder,
     onComment: (String) -> Unit,
     refreshTick: Int,
     header: @Composable () -> Unit,
+    search: String?,
+    onSearch: (String?) -> Unit,
 ) {
     val comments by content.comments.collectAsState()
     val accounts by content.accounts.collectAsState()
@@ -78,64 +89,70 @@ internal fun CommentsScreen(
     val visible = comments.orEmpty()
         .filter { (it.replyStatus != ReplyStatus.Unreplied) == done }
         .filter { accountId == null || it.accountId == accountId }
-    val key = if (done) "done" else "comments"
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        item { header() }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(!done, { done = false }, { Text(stringResource(Res.string.filter_needs_reply)) })
-                FilterChip(done, { done = true }, { Text(stringResource(Res.string.filter_done)) })
-            }
+        .filter {
+            val text = search?.trim().orEmpty()
+            it.text.contains(text, ignoreCase = true) || it.author.contains(text, ignoreCase = true)
         }
-        item {
+    val key = if (done) "done" else "comments"
+    val reload = { if (done) content.loadDoneComments() else content.refreshComments(force = true) }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        search?.let { SearchField(it, onSearch) { onSearch(null) } }
+        InboxFilters(header, stringResource(Res.string.filter_needs_reply), done, { done = it }) { modifier ->
             AccountPicker(
                 accounts = accounts,
                 selectedAccount = accounts.firstOrNull { it.id == accountId },
                 includeAll = true,
                 onSelect = { accountId = it?.id },
+                modifier = modifier,
             )
         }
-        if (key in busy) item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
-        errors[key]?.let { error ->
-            item {
-                InlineActionNotice(
-                    message = error.asText(),
-                    actionLabel = stringResource(Res.string.retry),
-                    actionIcon = Icons.Filled.Refresh,
-                    onAction = { if (done) content.loadDoneComments() else content.refreshComments(force = true) },
-                )
-            }
-        }
-        if (!done) {
-            item {
-                Text(
-                    lastUpdatedText(updatedAt),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        if (comments != null && visible.isEmpty() && key !in busy) {
-            item {
-                ActionEmptyState(
-                    icon = Icons.Filled.Forum,
-                    title = stringResource(if (done) Res.string.comments_empty_done else Res.string.comments_empty_open),
-                )
-            }
-        }
-        items(visible, key = { it.id }) { comment -> CommentCard(comment) { onComment(comment.id) } }
-        if (done && "done" in cursors) {
-            item {
-                OutlinedButton(
-                    onClick = { content.loadDoneComments(more = true) },
-                    enabled = key !in busy,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(Res.string.load_more)) }
+        PullToRefreshBox(isRefreshing = key in busy, onRefresh = { reload() }, modifier = Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                errors[key]?.let { error ->
+                    item {
+                        val updated = if (done) "" else "\n" + lastUpdatedText(updatedAt)
+                        InlineActionNotice(
+                            message = error.asText() + updated,
+                            actionLabel = stringResource(Res.string.retry),
+                            actionIcon = Icons.Filled.Refresh,
+                            onAction = { reload() },
+                        )
+                    }
+                }
+                if (comments != null && visible.isEmpty() && key !in busy) {
+                    item {
+                        BigEmptyState(
+                            Icons.Outlined.ChatBubbleOutline,
+                            stringResource(if (done) Res.string.comments_empty_done else Res.string.caught_up),
+                            if (done) null else stringResource(Res.string.caught_up_body),
+                            modifier = Modifier.fillParentMaxHeight(0.93f),
+                        ) {
+                            if (!done) {
+                                IconButton(onClick = { reload() }, modifier = Modifier.padding(top = 2.dp).size(40.dp)) {
+                                    Icon(Icons.Outlined.Refresh, contentDescription = stringResource(Res.string.refresh))
+                                }
+                                TextButton(onClick = { done = true }) {
+                                    Text(stringResource(Res.string.view_post_comments), color = MaterialTheme.colorScheme.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+                items(visible, key = { it.id }) { comment -> CommentCard(comment) { onComment(comment.id) } }
+                if (done && "done" in cursors) {
+                    item {
+                        OutlinedButton(
+                            onClick = { content.loadDoneComments(more = true) },
+                            enabled = key !in busy,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(stringResource(Res.string.load_more)) }
+                    }
+                }
             }
         }
     }

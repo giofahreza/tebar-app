@@ -1,5 +1,15 @@
 package us.qif.contentai.tebar.ui
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,7 +28,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
@@ -46,7 +55,8 @@ import us.qif.contentai.tebar.resources.*
 import us.qif.contentai.tebar.state.ContentStateHolder
 
 @Composable
-internal fun HomeScreen(content: ContentStateHolder, onPost: (String) -> Unit, onCalendar: () -> Unit) {
+@OptIn(ExperimentalMaterial3Api::class)
+internal fun HomeScreen(content: ContentStateHolder, onPost: (String) -> Unit, canWrite: Boolean, onCreate: () -> Unit) {
     val posts by content.posts.collectAsState()
     val accounts by content.accounts.collectAsState()
     val scheduled by content.scheduledCount.collectAsState()
@@ -63,16 +73,20 @@ internal fun HomeScreen(content: ContentStateHolder, onPost: (String) -> Unit, o
         .filter { post -> accountId == null || post.targets.any { it.accountId == accountId } }
         .take(3)
 
+    PullToRefreshBox(
+        isRefreshing = "home" in busy,
+        onRefresh = { content.refreshHome(force = true) },
+        modifier = Modifier.fillMaxSize(),
+    ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        if ("home" in busy) item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
         errors["home"]?.let { error ->
             item {
                 InlineActionNotice(
-                    message = error.asText(),
+                    message = error.asText() + "\n" + lastUpdatedText(updatedAt),
                     actionLabel = stringResource(Res.string.retry),
                     actionIcon = Icons.Filled.Refresh,
                     onAction = { content.refreshHome(force = true) },
@@ -103,20 +117,6 @@ internal fun HomeScreen(content: ContentStateHolder, onPost: (String) -> Unit, o
             )
         }
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(Res.string.home_recent_posts),
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                IconTextButton(
-                    label = stringResource(Res.string.calendar),
-                    icon = Icons.Filled.CalendarMonth,
-                    onClick = onCalendar,
-                )
-            }
-        }
-        item {
             AccountPicker(
                 accounts = accounts,
                 selectedAccount = accounts.firstOrNull { it.id == accountId },
@@ -124,17 +124,30 @@ internal fun HomeScreen(content: ContentStateHolder, onPost: (String) -> Unit, o
                 onSelect = { accountId = it?.id },
             )
         }
+        item { Text(stringResource(Res.string.home_recent_posts), fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
         if (posts != null && recent.isEmpty()) {
-            item { Text(stringResource(Res.string.home_no_recent_posts), modifier = Modifier.padding(8.dp)) }
+            item {
+                Panel {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        CalendarIllustration()
+                        Text(stringResource(Res.string.home_no_recent_title), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        if (canWrite) {
+                            Pill(
+                                stringResource(Res.string.home_first_post),
+                                leading = { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                onClick = onCreate,
+                            )
+                        }
+                    }
+                }
+            }
         }
         items(recent, key = { it.id }) { post -> PostCard(post) { onPost(post.id) } }
-        item {
-            Text(
-                lastUpdatedText(updatedAt),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+    }
     }
 }
 
@@ -149,34 +162,38 @@ private fun StatusCard(
 ) {
     val other = (total - published - scheduled - failed).coerceAtLeast(0)
     val chartDescription = stringResource(Res.string.home_chart_description, published, scheduled, failed, other, total)
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
-        shape = RoundedCornerShape(18.dp),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(stringResource(Res.string.home_status), style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatisticCard(stringResource(Res.string.home_scheduled), scheduledCount?.toString() ?: "—", Modifier.weight(1f))
-                StatisticCard(stringResource(Res.string.home_need_reply), needReply?.toString() ?: "—", Modifier.weight(1f))
+    Panel {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 17.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(stringResource(Res.string.overview), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                OverviewTile(Icons.Outlined.Schedule, stringResource(Res.string.home_scheduled), scheduledCount, Modifier.weight(1f))
+                OverviewTile(Icons.Outlined.ChatBubbleOutline, stringResource(Res.string.home_need_reply), needReply, Modifier.weight(1f))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    stringResource(Res.string.home_total_cached),
+                    stringResource(Res.string.home_posts_on_phone, total),
                     modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelLarge,
+                    fontSize = 13.sp,
                 )
-                Text(total.toString(), style = MaterialTheme.typography.labelLarge)
+                // How much of what is on the phone has been published.
+                CircularProgressIndicator(
+                    progress = { if (total == 0) 0.75f else published.toFloat() / total },
+                    modifier = Modifier.size(22.dp),
+                    color = MaterialTheme.colorScheme.tertiary,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    strokeWidth = 3.dp,
+                    gapSize = 0.dp,
+                )
             }
             val segments = listOf(
-                Triple(Res.string.status_published, published, MaterialTheme.colorScheme.primary),
+                Triple(Res.string.status_published, published, SuccessColor),
                 Triple(Res.string.status_scheduled, scheduled, MaterialTheme.colorScheme.tertiary),
                 Triple(Res.string.status_failed, failed, MaterialTheme.colorScheme.error),
             )
             Row(
                 modifier = Modifier.fillMaxWidth()
-                    .height(10.dp)
-                    .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(8.dp))
+                    .height(8.dp)
+                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
                     .semantics { contentDescription = chartDescription },
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
@@ -184,7 +201,7 @@ private fun StatusCard(
                 Segment(other, MaterialTheme.colorScheme.outline)
             }
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 segments.forEach { (label, count, color) ->
@@ -192,11 +209,26 @@ private fun StatusCard(
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(Modifier.size(7.dp).background(color, CircleShape))
-                        Text("${stringResource(label)} $count", style = MaterialTheme.typography.labelSmall)
+                        Box(Modifier.size(8.dp).background(color, CircleShape))
+                        Text("${stringResource(label)} $count", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun OverviewTile(icon: ImageVector, label: String, value: Int?, modifier: Modifier) {
+    Row(
+        modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant, ControlShape).padding(horizontal = 14.dp, vertical = 9.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column {
+            Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text(value?.toString() ?: "—", fontSize = 18.sp, fontWeight = FontWeight.Medium)
         }
     }
 }

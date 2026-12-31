@@ -84,6 +84,8 @@ With both apps installed, the phone shows two entries with the same name and ico
 
 ### 3.2 Style
 
+> Replaced: the five main pages now follow a newer design mockup. See section 15.
+
 Copy the style as it is. No new colors, fonts or components where one already exists.
 
 - Material 3, **dark theme only**, default typography.
@@ -506,3 +508,18 @@ New pages open from: Ideas and Media from the Posts top bar; Statistics from the
 | Real "Sign in with Tebar" | Client registration accepted and the authorize page reached. **Completing it needs the owner's login, so it is untested.** |
 | Android emulator, further checks | Killing the app in the middle of a send (one post, same idempotency key), video upload in parts, tablet layout, and the notification permission prompt on Android 13 (deny and allow) |
 | Not covered | A physical phone, and a side-by-side comparison with Content AI (criterion 8), whose source was not available |
+
+## 15. Design revamp
+
+The five main pages follow a mockup supplied on 31 December 2026, which replaces the `content-ai` look (sections 3.2, 3.3 and criterion 8). It was compared screen by screen on an emulator at 1080 × 2368, density 440.
+
+- Dark navy with a violet accent (`ui/Theme.kt`); shared pieces in `ui/Chrome.kt`.
+- Each main page has its own header. Lists refresh by pulling down.
+- Statistics, Ideas and Media open from the photo on Home. Sign out is only in Settings.
+- Posts has an "All" filter and opens on it. Posts, comments and the calendar can be searched, within what is on the phone.
+- Calendar: Month and Week tabs; the "Schedule" chip holds Schedule, History, 3 days and Day. Tapping the month name goes back to today.
+- "Connect Account" opens the Tebar dashboard, because the API cannot connect an account for the signed-in user.
+- "Last updated" now appears on the main pages only next to a failed refresh.
+
+Where the app differs from the mockup on purpose: the mockup's misspelled words are spelled correctly, calendar dots use the legend's colours, and the status and gesture bars are Android's own.
+
