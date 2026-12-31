@@ -160,4 +160,12 @@ class CompletionTest {
 
         assertEquals(false, repository.replyWithMedia("c1", "", listOf("m1")))
     }
+
+    @Test
+    fun aHiddenPictureLinkDoesNotBlockACardWithALibraryPicture() {
+        val base = AutomationDraft(accountId = "a", name = "n", keywords = "k", message = "m")
+        val card = DraftCard("T", imageMediaId = "m1", imageUrl = "not a link")
+
+        assertEquals(emptyList(), base.copy(cards = listOf(card)).problems())
+    }
 }

@@ -499,9 +499,10 @@ New pages open from: Ideas and Media from the Posts top bar; Statistics from the
 
 | Check | Result |
 |---|---|
-| Unit tests | 40 pass |
+| Unit tests | 41 pass |
 | Android emulator (API 30), against a local fake server | Sign-in with key and browser, token renewal, sign-out, upgrade from version 1 with an unsent post, comments and a photo reply, DMs, saved replies, statistics, automations, short links, ideas, media, composing and scheduling, editing and canceling, the calendar views and swiping, offline, suspended account, and both notifications |
 | Sign out leaves no data | Passed: no cached text in the database files afterwards |
 | Real service | See section 13. No DM, automation, comment reply or publish was tried there. |
 | Real "Sign in with Tebar" | Client registration accepted and the authorize page reached. **Completing it needs the owner's login, so it is untested.** |
-| Not covered | A physical phone, Android 13's notification permission prompt, tablets, video upload, killing the app in the middle of a send (covered by unit tests only), and a side-by-side comparison with Content AI (criterion 8) |
+| Android emulator, further checks | Killing the app in the middle of a send (one post, same idempotency key), video upload in parts, tablet layout, and the notification permission prompt on Android 13 (deny and allow) |
+| Not covered | A physical phone, and a side-by-side comparison with Content AI (criterion 8), whose source was not available |

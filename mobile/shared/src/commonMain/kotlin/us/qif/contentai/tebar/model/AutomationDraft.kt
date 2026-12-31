@@ -77,7 +77,8 @@ private fun DraftCard.valid(): Boolean {
     val hasMore = subtitle.isNotBlank() || imageMediaId.isNotBlank() || imageUrl.isNotBlank() ||
         link.isNotBlank() || buttons.isNotEmpty()
     return title.trim().length in 1..80 && subtitle.length <= 80 && hasMore &&
-        (imageUrl.isBlank() || imageUrl.startsWith("https://")) &&
+        // With a library picture the link field is hidden and not sent.
+        (imageMediaId.isNotBlank() || imageUrl.isBlank() || imageUrl.startsWith("https://")) &&
         (link.isBlank() || link.startsWith("https://")) &&
         // Automation cards may only have link buttons.
         buttons.size <= 3 && buttons.all { it.valid() && it.isLink }
