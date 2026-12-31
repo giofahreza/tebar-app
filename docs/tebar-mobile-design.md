@@ -20,7 +20,7 @@ The rest were chosen for this draft, not requested. Change any that are wrong.
 |---|---|---|
 | A1 | Version 1 is home, calendar, posting and comments | The core daily loop. DMs, statistics and the rest come later. |
 | A2 | Kotlin Multiplatform + Compose, Android first | Same stack as `../content-ai/mobile`; iOS stays possible. |
-| A3 | Sign-in with a pasted API key | Simplest. OAuth is untested (see section 10). |
+| A3 | Sign-in with a pasted API key | Simplest. "Sign in with Tebar" (OAuth) was added later, see section 14. |
 | A4 | Offline reading; writes need a connection | Avoids duplicate or late posts from a send queue. |
 | A5 | No server of our own | So no instant push notifications. |
 | A6 | One Tebar workspace (the default profile) | Workspace switching is for agencies. |
@@ -38,7 +38,7 @@ The goal of the app, meaning what it should do that the web dashboard does not, 
 | Accounts | See connected social accounts and which need reconnecting | View |
 | Calendar | Schedule, day, 3-day, week, month and history views of posts, filtered by account | View cached ranges |
 | Post detail | Text, media, status per account, errors, links to the live post | View |
-| Compose | Text, photos and videos, choose accounts, different text per account, publish now, schedule, or save a draft (draft saving not built, see section 13) | Unsent text is kept |
+| Compose | Text, photos and videos, choose accounts, different text per account, publish now, schedule, or save a draft (not possible with the API, see section 13) | Unsent text is kept |
 | Manage posts | Edit or cancel a scheduled post, retry failed accounts | No |
 | Comments | List needing a reply, reply, mark done, hide, like | View |
 | Settings | Last sync time, clear cache, sign out | Yes |
@@ -357,13 +357,13 @@ Base URL `https://api.tebar.app`. Header on every call: `Authorization: Bearer <
 |---|---|---|---|
 | GET | `/v1/me` | read | Check the key and its access |
 | GET | `/v1/accounts` | read | Account list |
-| GET | `/v1/accounts/{id}/publishing-limit` | read | Posting quota in Compose (not built, see section 13) |
+| GET | `/v1/accounts/{id}/publishing-limit` | read | Posting quota in Compose |
 | GET | `/v1/accounts/{id}/pinterest/boards` | read | Board picker |
 | GET | `/v1/accounts/{id}/tiktok/creator-info` | read | TikTok settings |
 | GET | `/v1/posts` | read | Home, calendar, Posts tab, drafts |
 | GET | `/v1/posts/counts` | read | Scheduled count on Home |
 | GET | `/v1/posts/{id}` | read | Post detail, status after publish |
-| POST | `/v1/posts` | write | Publish, schedule, save draft (draft not built, see section 13) |
+| POST | `/v1/posts` | write | Publish, schedule, save draft (draft not possible, see section 13) |
 | PATCH | `/v1/posts/{id}` | write | Edit scheduled, draft or failed post |
 | DELETE | `/v1/posts/{id}` | write | Cancel |
 | POST | `/v1/posts/{id}/retry` | write | Retry failed accounts |
@@ -422,7 +422,7 @@ The rate limit is 60 requests a minute plus 5 per active social account, shared 
 |---|---|
 | What should the app do that the dashboard does not? | Product decision |
 | Do real responses match the spec? | Call the read endpoints with a trial key before writing models |
-| Does OAuth accept an app redirect link? | Register a test client; the server advertises PKCE and dynamic registration |
+| Does OAuth accept an app redirect link? | **Yes.** The real service registered a client with `us.qif.contentai.tebar://oauth` and forwarded the authorize request to its consent page. |
 | Are `from`/`to` matched on `scheduled_at`, else `created_at`? | Test with a draft and a scheduled post |
 | Can text replies be duplicated on resend? | Ask Tebar support, or test on your own post |
 | The API may change | Ignore unknown JSON fields and unknown status values |
@@ -451,8 +451,8 @@ The rate limit is 60 requests a minute plus 5 per active social account, shared 
 
 | Plan | Built | Why |
 |---|---|---|
-| Save a draft on Tebar | **Not built, awaiting the owner's decision.** Existing drafts can be viewed, edited and canceled. | The create endpoint documents no field for saving a draft, and a request without `scheduled_at` publishes. Ask Tebar. |
-| Posting quota in Compose | **Not built, awaiting the owner's decision** | The response shape is not defined in the spec. |
+| Save a draft on Tebar | **Not possible with the API.** Existing drafts can be viewed, edited and canceled. | The create endpoint has no field for saving a draft. On the real service `draft: true` and `status: "draft"` were ignored and the post was scheduled. Without `scheduled_at` it publishes at once. |
+| Posting quota in Compose | Shown when the platform reports one | The spec does not define the response. Both shapes the app reads (`used`/`limit`, and Meta's `quota_usage`/`quota_total`) are assumptions; LinkedIn and TikTok answer `422 not_supported`. |
 | Pull to refresh | Refresh button in the top bar | Matches `content-ai`. |
 | iOS stays possible | No iOS target declared | It cannot be built on this Linux machine. |
 | Same as `content-ai`: Android 8 and up | Android 9 and up | Photo conversion uses `ImageDecoder`. |
@@ -460,14 +460,14 @@ The rate limit is 60 requests a minute plus 5 per active social account, shared 
 | `422 account_expired` marks the account | The server's message is shown; the next account refresh marks it | |
 | `429` waits for `Retry-After` | The wait time is shown; nothing retries by itself | |
 
-### Checked against the real service (30 December 2026)
+### Checked against the real service (31 December 2026)
 
 | Done criterion | Result |
 |---|---|
-| 3. Photo post scheduled and visible on Tebar | **Passed.** Scheduled from the app on LinkedIn, confirmed through the API, then saved unchanged and canceled from the app. |
-| 5. Comment reply appears on the platform | **Not yet tested.** The connected accounts had no comments. LinkedIn personal profiles provide none, so this needs a comment on a TikTok post. |
+| 3. Photo post scheduled and visible on Tebar | **Passed.** Scheduled with a photo from the app on LinkedIn, then canceled from the app. |
+| 5. Comment reply appears on the platform | **Not tested.** The connected accounts have no comments. LinkedIn personal profiles provide none, so this needs a comment on a TikTok post. |
 
-The posting quota endpoint answers `422 not_supported` for LinkedIn and TikTok. Video upload and publishing were not tried on the real service.
+Also passed on the real service: every read screen, and creating and deleting a saved reply, an idea, a short link and a media file. Video upload and immediate publishing were not tried.
 
 ## 14. Phases 2–4 as built
 
@@ -485,21 +485,23 @@ New pages open from: Ideas and Media from the Posts top bar; Statistics from the
 
 | Area | Limit |
 |---|---|
-| Notifications | Android runs the check about every 15 minutes and may delay it. New comments are found by a rise in the open count, so one new comment and one handled between two checks go unnoticed. Partly failed posts count as failed. The first check only sets the starting point. Notifications show counts, never comment text. |
-| DMs | Text only. Attachments are named, not shown or sent. |
-| Comment replies with media (Threads) | Not built |
-| Automations | The editor changes text messages and public replies only. Cards, buttons, follow gates and post-specific scopes set on the web are kept but cannot be edited. |
-| Posting options | The common ones. Cover images, music, LinkedIn documents and other rarer fields are not built. |
+| Notifications | Android runs the check about every 15 minutes and may delay it, and only on a network it considers working. New comments are found by a rise in the open count, so one new comment and one handled between two checks go unnoticed. Partly failed posts count as failed. The first check only sets the starting point. Notifications show counts, never comment text. |
+| DMs | Text, photos and videos can be sent; a failed message can be resent. Received attachments are named, not shown. |
+| Comment replies with media | Threads only. The app waits up to two minutes for the result, then says the reply is queued. |
+| Automations | All trigger and action settings of the spec that have a form: chosen posts, wordings, buttons, cards, follow step, public replies. Timing, reactions and `post_target` scopes set on the web are kept but cannot be edited. |
+| Posting options | The options the spec lists per platform. |
 | Plans | DMs, automations and links may need a paid plan. The app shows a message when Tebar refuses. |
-| Sign-in | API key only. OAuth needs a registered test client. |
-| Section 13 items | Draft saving and posting quota are still not built. |
+| Sign-in | API key, or "Sign in with Tebar" (OAuth with PKCE, redirect `us.qif.contentai.tebar://oauth`). A new client is registered at each sign-in. |
+| Suspended account | Writing is turned off after Tebar says so; deleting and canceling stay. |
+| Server drafts | Cannot be created, see section 13. |
 
 ### Verification
 
 | Check | Result |
 |---|---|
-| Unit tests | 32 pass |
-| Debug APK | Builds |
-| Screens | Clicked through on a desktop rendering of the shared UI against a fake server |
-| Real service | Read endpoints only, on an account with empty inbox, automations, saved replies and links, so response shapes for those come from the spec. **No write from phases 2–4 was tried.** |
-| Android device or emulator | **Not run.** Notifications, the permission prompt, the background worker and the database migration are untested. |
+| Unit tests | 40 pass |
+| Android emulator (API 30), against a local fake server | Sign-in with key and browser, token renewal, sign-out, upgrade from version 1 with an unsent post, comments and a photo reply, DMs, saved replies, statistics, automations, short links, ideas, media, composing and scheduling, editing and canceling, the calendar views and swiping, offline, suspended account, and both notifications |
+| Sign out leaves no data | Passed: no cached text in the database files afterwards |
+| Real service | See section 13. No DM, automation, comment reply or publish was tried there. |
+| Real "Sign in with Tebar" | Client registration accepted and the authorize page reached. **Completing it needs the owner's login, so it is untested.** |
+| Not covered | A physical phone, Android 13's notification permission prompt, tablets, video upload, killing the app in the middle of a send (covered by unit tests only), and a side-by-side comparison with Content AI (criterion 8) |

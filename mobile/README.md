@@ -4,7 +4,7 @@ Android app for the Tebar REST API. Design: `../docs/tebar-mobile-design.md`.
 
 Includes version 1 and phases 2–4 of the design; section 14 there lists the limits.
 
-Sign in by pasting a Tebar API key in the app. No key is read from the build or the environment.
+Sign in by pasting a Tebar API key in the app, or with "Sign in with Tebar" (OAuth). No key is read from the build or the environment.
 
 ```sh
 export JAVA_HOME=/usr/lib/jvm/java-17-openjdk   # the build was verified with JDK 17
