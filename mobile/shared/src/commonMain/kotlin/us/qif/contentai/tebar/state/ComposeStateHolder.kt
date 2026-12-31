@@ -77,6 +77,13 @@ class ComposeStateHolder(
         }
     }
 
+    /** Adds a file by its web address; [url] comes from [us.qif.contentai.tebar.model.mediaDownloadUrl]. */
+    fun addFromLink(url: String, onAdded: () -> Unit) = runner.run("link") {
+        val (id, mimeType) = repository.importMedia(url)
+        addUploaded(id, if (mimeType.startsWith("video/")) "Linked video" else "Linked photo", mimeType)
+        onAdded()
+    }
+
     fun toggleAccount(account: Account) = edit { draft ->
         if (draft.targets.any { it.accountId == account.id }) {
             draft.copy(targets = draft.targets.filterNot { it.accountId == account.id })

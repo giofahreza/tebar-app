@@ -407,4 +407,9 @@
     <string name="account_menu">Menu</string>
     <string name="account_line">%1$s - %2$s</string>
     <string name="sign_out">Sign out</string>
+    <string name="add_link">Add from link</string>
+    <string name="link_field">https:// link to a photo or video</string>
+    <string name="link_help">For Google Drive, share the file as "Anyone with the link" first.</string>
+    <string name="link_fetching">Tebar is downloading the file. Large videos take a few minutes.</string>
+    <string name="link_invalid">Paste a link that starts with https://</string>
 </resources>

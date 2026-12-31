@@ -1,5 +1,7 @@
 package us.qif.contentai.tebar.ui
 
+import us.qif.contentai.tebar.model.mediaDownloadUrl
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -129,11 +131,12 @@ internal fun ComposeScreen(
 
         ActionButton(
             stringResource(Res.string.add_media),
-            !sending,
+            !sending && "link" !in busy,
             pick,
             Icons.Filled.AddPhotoAlternate,
             outlined = true,
         )
+        LinkImport(compose, enabled = !sending)
         draft.media.forEach { media ->
             InputChip(
                 selected = false,
@@ -348,6 +351,42 @@ private fun DateTimeField(value: Instant?, enabled: Boolean, onChange: (Instant)
             text = { TimePicker(state = picker) },
         )
     }
+}
+
+/** "Add from link": the file stays wherever it is kept, such as Google Drive, until Tebar fetches it. */
+@Composable
+private fun LinkImport(compose: ComposeStateHolder, enabled: Boolean) {
+    var asking by rememberSaveable { mutableStateOf(false) }
+    var invalid by remember { mutableStateOf(false) }
+    val busy by compose.busy.collectAsState()
+    val errors by compose.errors.collectAsState()
+    ActionButton(
+        stringResource(Res.string.add_link),
+        enabled && "link" !in busy,
+        { invalid = false; asking = true },
+        Icons.Filled.Link,
+        outlined = true,
+        loading = "link" in busy,
+    )
+    Hint(stringResource(if ("link" in busy) Res.string.link_fetching else Res.string.link_help))
+    val failed = errors["link"]?.asText()
+    if (!asking) {
+        failed?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        return
+    }
+    val wrong = stringResource(Res.string.link_invalid)
+    FormDialog(
+        title = stringResource(Res.string.add_link),
+        fields = listOf(Field(stringResource(Res.string.link_field), maxLength = 2000)),
+        saving = "link" in busy,
+        onSave = { values ->
+            val url = mediaDownloadUrl(values.first())
+            invalid = url == null
+            if (url != null) compose.addFromLink(url) { asking = false }
+        },
+        onDismiss = { asking = false },
+        error = if (invalid) wrong else failed,
+    )
 }
 
 /** Changes text and time. Accounts cannot be changed by the API, and media stays as it is. */

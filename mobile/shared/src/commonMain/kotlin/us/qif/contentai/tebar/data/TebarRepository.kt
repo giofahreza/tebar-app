@@ -399,6 +399,12 @@ class TebarRepository(
         saveComments(listOf(updated))
     }
 
+    /** Has Tebar fetch a file from a web link. Returns its id and file type. */
+    suspend fun importMedia(url: String): Pair<String, String> {
+        val media = api.importMedia(url)
+        return media.id to (media.mimeType ?: if (media.type == "video") "video/mp4" else "image/jpeg")
+    }
+
     /** Uploads a file picked on the phone for a reply or a message. */
     suspend fun uploadAttachment(picked: PickedMedia): OutgoingFile {
         val id = upload(picked.path, picked.name, picked.mimeType, picked.size)

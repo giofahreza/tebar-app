@@ -1,5 +1,6 @@
 package us.qif.contentai.tebar.data
 
+import io.ktor.client.plugins.timeout
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpTimeout
@@ -155,6 +156,11 @@ class TebarApi(
 
     suspend fun completeUpload(id: String): MediaDto = decode(send(HttpMethod.Post, "/v1/media/${id.path()}/complete"))
 
+    /** Tebar downloads the file before it answers, so this can take minutes. */
+    suspend fun importMedia(url: String): MediaDto = decode(
+        send(HttpMethod.Post, "/v1/media/from-url", json = buildJsonObject { put("url", url) }.toString(), slow = true),
+    )
+
     // region media library and ideas
 
     suspend fun media(cursor: String?) = list(send(HttpMethod.Get, "/v1/media", listOf("cursor" to cursor, "limit" to "40")))
@@ -300,9 +306,11 @@ class TebarApi(
         bytes: ByteArray? = null,
         bytesType: ContentType? = null,
         headers: Map<String, String> = emptyMap(),
+        slow: Boolean = false,
     ): Response {
         suspend fun attempt(token: String) = client.request(baseUrl + path) {
             this.method = method
+            if (slow) timeout { socketTimeoutMillis = 600_000 }
             header(HttpHeaders.Authorization, "Bearer $token")
             headers.forEach { (name, value) -> header(name, value) }
             query.forEach { (name, value) -> if (value != null) parameter(name, value) }

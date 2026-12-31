@@ -523,3 +523,7 @@ The five main pages follow a mockup supplied on 31 December 2026, which replaces
 
 Icons are drawn to match in `ui/LineIcons.kt`. Where the app differs from the mockup on purpose: month-grid dots use the legend's colours so failed posts stand out, the mockup's misspelled words are spelled correctly, and the status and gesture bars are Android's own. Fonts and fine detail are not pixel-identical.
 
+## 16. Add from link
+
+The composer can attach a file by web address (`POST /v1/media/from-url`), for example from Google Drive. A Drive share link is turned into the direct download address (`model/MediaLink.kt`). The file must be shared with anyone who has the link. Tebar still keeps its own copy, and the plan's video size limit applies. A real Drive file has not been tried.
+
