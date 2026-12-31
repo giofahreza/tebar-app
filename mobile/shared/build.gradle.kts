@@ -10,7 +10,10 @@ plugins {
 kotlin {
     android {
         namespace = "us.qif.contentai.tebar.shared"
-        compileSdk = libs.versions.compileSdk.get().toInt()
+        // The libraries need 37.1 or later; keep in step with androidApp.
+        compileSdk {
+            version = release(libs.versions.compileSdk.get().toInt()) { minorApiLevel = 2 }
+        }
         minSdk = libs.versions.minSdk.get().toInt()
         withHostTest {}
     }
