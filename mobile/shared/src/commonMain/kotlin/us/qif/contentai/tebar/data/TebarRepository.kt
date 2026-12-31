@@ -57,6 +57,9 @@ private val YOUTUBE_RETENTION = 30.days
  * Writes go to the API and then to the cache; screens read only the cache.
  * A failed or partial refresh never deletes anything.
  */
+/** Refused on the phone, before anything is sent. */
+class PhotoTooLargeException : Exception()
+
 class TebarRepository(
     private val api: TebarApi,
     private val store: LocalStore,
@@ -98,6 +101,7 @@ class TebarRepository(
         store.setMeta(META_OWNER, me.user.id)
         store.setMeta(META_SCOPES, me.auth.scopes.joinToString(","))
         store.setMeta(META_USER, me.user.name?.takeIf(String::isNotBlank) ?: me.user.email)
+        purgeExpired()
     }
 
     suspend fun refreshSession() {
@@ -124,6 +128,12 @@ class TebarRepository(
             row.fetchedAt < cutoff && row.toDto().targets.any { it.platform == "youtube" }
         }
         removePosts(oldPosts)
+        val listed = parseInstant(store.getMeta("sync:accounts"))
+        if (listed != null && listed.toEpochMilliseconds() < cutoff) {
+            val accounts = store.accountSnapshot()
+            val kept = accounts.filterNot { it.toModel().platform == "youtube" }
+            if (kept.size != accounts.size) store.replaceAccounts(kept)
+        }
         // Statistics can hold YouTube numbers, so they age out the same way.
         listOf(Kinds.INSIGHTS, Kinds.POST_INSIGHTS).forEach { kind ->
             store.deleteItems(kind, store.itemSnapshot(kind).filter { it.fetchedAt < cutoff }.map(ItemRow::id))
@@ -202,8 +212,15 @@ class TebarRepository(
         if (cursor == null) {
             // Cached posts that claim this status but were not listed may have moved on or been deleted.
             val seen = items.map { it.id() }.toSet()
-            if (next == null) {
-                store.postSnapshot().filter { it.status == status && it.id !in seen }.forEach { recheckPost(it) }
+            val times = times(items)
+            recheckMissing(seen) { row ->
+                row.status == status && when {
+                    next == null -> true
+                    times.isEmpty() -> false
+                    // The first page of scheduled posts is the soonest ones, of the rest the newest.
+                    sort != null -> row.effectiveAt <= times.max()
+                    else -> row.effectiveAt >= times.min()
+                }
             }
             store.setMeta("sync:posts:$status", now().toString())
         }
@@ -213,12 +230,39 @@ class TebarRepository(
     suspend fun historyPage(cursor: String?): String? {
         val (items, next) = api.posts(excludeStatus = "scheduled", cursor = cursor)
         savePosts(items)
+        if (cursor == null) {
+            val times = times(items)
+            recheckMissing(items.map { it.id() }.toSet()) { row ->
+                row.status != "scheduled" && (next == null || times.isNotEmpty() && row.effectiveAt >= times.min())
+            }
+        }
         return next
     }
 
     /** The newest posts of every status, for Home. */
     suspend fun refreshRecent(force: Boolean, maxAge: Duration) = sync("recent", maxAge, force) {
-        savePosts(api.posts().first)
+        val (items, next) = api.posts()
+        savePosts(items)
+        val times = times(items)
+        recheckMissing(items.map { it.id() }.toSet()) { row ->
+            next == null || times.isNotEmpty() && row.effectiveAt >= times.min()
+        }
+    }
+
+    private fun times(items: List<JsonObject>) = items.map { json ->
+        tebarJson.decodeFromJsonElement(PostDto.serializer(), json).toModel().effectiveAt.toEpochMilliseconds()
+    }
+
+    /**
+     * A cached post that a listing should have held may have been deleted on the web. A few are
+     * checked each time, the longest unseen first, to stay within the rate limit.
+     */
+    private suspend fun recheckMissing(seen: Set<String>, expected: (PostRow) -> Boolean) {
+        store.postSnapshot()
+            .filter { it.id !in seen && expected(it) }
+            .sortedBy(PostRow::fetchedAt)
+            .take(RECHECK_LIMIT)
+            .forEach { recheckPost(it) }
     }
 
     suspend fun refreshOpenComments(force: Boolean, maxAge: Duration) = sync("comments", maxAge, force) {
@@ -344,7 +388,7 @@ class TebarRepository(
 
     private suspend fun upload(path: String, name: String, mimeType: String, size: Long): String {
         if (!mimeType.startsWith("video/")) {
-            require(size <= PHOTO_LIMIT_BYTES) { "Photo is larger than 8 MB" }
+            if (size > PHOTO_LIMIT_BYTES) throw PhotoTooLargeException()
             return api.uploadPhoto(name, mimeType, files.read(path, 0, size.toInt())).id
         }
         val upload = api.startUpload(name, mimeType, size)
@@ -406,10 +450,15 @@ class TebarRepository(
     }
 
     /** Uploads a file picked on the phone for a reply or a message. */
-    suspend fun uploadAttachment(picked: PickedMedia): OutgoingFile {
+    suspend fun uploadAttachment(picked: PickedMedia): OutgoingFile = try {
         val id = upload(picked.path, picked.name, picked.mimeType, picked.size)
-        return OutgoingFile(id, picked.name, picked.mimeType.startsWith("video/"))
+        OutgoingFile(id, picked.name, picked.mimeType.startsWith("video/"))
+    } finally {
+        // A failed upload is picked again, so the copy is of no further use either way.
+        files.delete(picked.path)
     }
+
+    suspend fun deletePicked(path: String) = files.delete(path)
 
     /**
      * Tebar queues a reply with files and posts it later. Sending the same text and files
@@ -519,6 +568,7 @@ class TebarRepository(
         checkNotNull((get("id") as? kotlinx.serialization.json.JsonPrimitive)?.content) { "Item without id" }
 
     private companion object {
+        const val RECHECK_LIMIT = 10
         const val META_OWNER = "owner"
         const val META_SCOPES = "scopes"
         const val META_USER = "user"
@@ -534,10 +584,10 @@ private suspend fun forgetItems(store: LocalStore, removed: Set<String>) {
         .filter { row -> row.str("account", "id") in removed }.map(ItemRow::id)
     store.deleteItems(Kinds.CONVERSATION, conversations)
     conversations.forEach { store.replaceItems(Kinds.MESSAGE, it, emptyList()) }
-    store.deleteItems(
-        Kinds.AUTOMATION,
-        store.itemSnapshot(Kinds.AUTOMATION).filter { it.str("account_id") in removed }.map(ItemRow::id),
-    )
+    val automations = store.itemSnapshot(Kinds.AUTOMATION).filter { it.str("account_id") in removed }.map(ItemRow::id)
+    store.deleteItems(Kinds.AUTOMATION, automations)
+    // Runs name the people who triggered them.
+    automations.forEach { store.replaceItems(Kinds.AUTOMATION_RUN, it, emptyList()) }
     // Summaries mix accounts, so all of them go.
     listOf(Kinds.INSIGHTS, Kinds.POST_INSIGHTS).forEach { kind ->
         store.deleteItems(kind, store.itemSnapshot(kind).map(ItemRow::id))

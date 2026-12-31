@@ -31,11 +31,15 @@ class ActionRunner(
     /** Set once Tebar says the user is suspended: only reading and deleting work then. */
     val suspended: StateFlow<Boolean> = refused.asStateFlow()
 
+    private val denied = MutableStateFlow(false)
+    /** Set once Tebar says the key may only read. */
+    val readOnly: StateFlow<Boolean> = denied.asStateFlow()
+
     private val messageChannel = Channel<UiMessage>(Channel.BUFFERED)
     val messages = messageChannel.receiveAsFlow()
 
-    fun notify(message: MessageKey) {
-        messageChannel.trySend(UiMessage.Localized(message))
+    fun notify(message: MessageKey, arg: String = "") {
+        messageChannel.trySend(UiMessage.Localized(message, arg))
     }
 
     fun run(key: String, success: MessageKey? = null, notify: Boolean = true, block: suspend () -> Unit) {
@@ -52,6 +56,7 @@ class ActionRunner(
                 failures.update { it + (key to message) }
                 if (notify) messageChannel.trySend(message)
                 if (error is ApiException && error.code == "account_suspended") refused.value = true
+                if (error is ApiException && error.code == "insufficient_scope") denied.value = true
                 if (error is ApiException && error.status == 401) onUnauthorized()
             } finally {
                 running.update { it - key }

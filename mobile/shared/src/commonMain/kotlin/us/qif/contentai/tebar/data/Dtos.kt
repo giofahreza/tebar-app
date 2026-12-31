@@ -1,5 +1,6 @@
 package us.qif.contentai.tebar.data
 
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -128,4 +129,4 @@ data class SyncStateDto(val status: String = "done")
 data class ErrorEnvelopeDto(val error: ErrorDto? = null)
 
 @Serializable
-data class ErrorDto(val code: String = "", val message: String = "")
+data class ErrorDto(val code: String = "", val message: String = "", val details: JsonElement? = null)

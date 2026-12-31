@@ -97,7 +97,7 @@ val postOptions: Map<String, List<PostOption>> = mapOf(
         text("first_comment", 150),
     ),
     "linkedin" to listOf(choice("visibility", "PUBLIC", "CONNECTIONS"), text("link"), text("document.title", 200)),
-    "linkedin_page" to listOf(text("link")),
+    "linkedin_page" to listOf(text("link"), text("document.title", 200)),
     "youtube" to listOf(
         choice("privacy", "public", "unlisted", "private"),
         PostOption("tags", OptionType.CommaList),
@@ -109,7 +109,7 @@ val postOptions: Map<String, List<PostOption>> = mapOf(
     "x" to listOf(yesNo("made_with_ai")),
     "telegram" to listOf(yesNo("silent"), yesNo("protect_content"), yesNo("no_link_preview")),
     "discord" to listOf(yesNo("silent"), yesNo("no_link_preview")),
-    "pinterest" to listOf(text("title", 100), text("link", 2048)),
+    "pinterest" to listOf(text("title", 100), text("link", 2048), image("cover_media_id")),
 )
 
 private fun commaList(value: String) = value.split(',').map(String::trim).filter(String::isNotEmpty)

@@ -1,5 +1,6 @@
 package us.qif.contentai.tebar.state
 
+import us.qif.contentai.tebar.data.PhotoTooLargeException
 import kotlinx.coroutines.CancellationException
 import us.qif.contentai.tebar.data.ApiException
 import us.qif.contentai.tebar.data.ReplyFailedException
@@ -8,7 +9,7 @@ import us.qif.contentai.tebar.data.ReplyUnconfirmedException
 enum class MessageKey {
     RequestFailed, Offline, KeyInvalid, PlanRequired, ReadOnlyKey, Suspended, RateLimited,
     CredentialsStoreFailed, PostSent, PostUpdated, PostCanceled, RetryStarted, CacheCleared,
-    ReplySent, PlanFeature, Saved, Deleted, LinkCopied, AddedToPost, ReplyDelivered, ReplyNotDelivered, ReplyUnknown, PhotoTooLarge, ActionSaved, ReplyQueued, ReplyFailed, SignInFailed,
+    ReplySent, PlanFeature, Saved, Deleted, LinkCopied, AddedToPost, ReplyDelivered, ReplyNotDelivered, ReplyUnknown, PhotoTooLarge, ActionSaved, ReplyQueued, ReplyFailed, SignInFailed, FilesSkipped,
 }
 
 sealed interface UiMessage {
@@ -38,5 +39,6 @@ internal fun Throwable.toUiMessage(): UiMessage = when (this) {
             null -> MessageKey.ReplyUnknown
         },
     )
+    is PhotoTooLargeException -> UiMessage.Localized(MessageKey.PhotoTooLarge)
     else -> UiMessage.Localized(MessageKey.Offline)
 }

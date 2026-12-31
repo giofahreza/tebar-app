@@ -412,4 +412,17 @@
     <string name="link_help">For Google Drive, share the file as "Anyone with the link" first.</string>
     <string name="link_fetching">Tebar is downloading the file. Large videos take a few minutes.</string>
     <string name="link_invalid">Paste a link that starts with https://</string>
+    <string name="msg_files_skipped">Files left out because they could not be read: %1$s</string>
+    <string name="removed_account">Removed account (%1$s)</string>
+    <string name="see_account_error">Not sent. See the message under the account.</string>
+    <string name="save_and_send">Save and send again</string>
+    <string name="access_read_write">Access: read and write</string>
+    <string name="access_read_only">Access: read only</string>
+    <string name="tiktok_comments">comments</string>
+    <string name="tiktok_duet">duet</string>
+    <string name="tiktok_stitch">stitch</string>
+    <string name="tiktok_turned_off">Turned off in your TikTok settings: %1$s.</string>
+    <string name="tiktok_max_video">Videos can be up to %1$s minutes.</string>
+    <string name="problem_tiktok_blocked">TikTok does not accept posts from this account right now.</string>
+    <string name="problem_tiktok_interaction">An interaction you allowed is turned off in your TikTok settings.</string>
 </resources>

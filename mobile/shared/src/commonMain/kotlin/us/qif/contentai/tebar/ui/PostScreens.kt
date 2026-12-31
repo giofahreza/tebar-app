@@ -83,6 +83,8 @@ internal fun PostsScreen(
         // Scheduled posts read soonest first, everything else newest first.
         .let { list -> if (filter == PostFilter.Scheduled) list.sortedBy(Post::effectiveAt) else list }
     val key = "posts:${filter.name}"
+    // Statuses are fetched in order, so the last one carries the time of the last complete refresh.
+    val updatedAt by remember(filter) { content.lastSync("posts:${filter.statuses.last()}") }.collectAsState(null)
 
     Column(modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
@@ -117,7 +119,7 @@ internal fun PostsScreen(
                 errors[key]?.let { error ->
                     item {
                         InlineActionNotice(
-                            message = error.asText(),
+                            message = error.asText() + "\n" + lastUpdatedText(updatedAt),
                             actionLabel = stringResource(Res.string.retry),
                             actionIcon = Icons.Filled.Refresh,
                             onAction = { content.refreshPosts(filter, force = true) },

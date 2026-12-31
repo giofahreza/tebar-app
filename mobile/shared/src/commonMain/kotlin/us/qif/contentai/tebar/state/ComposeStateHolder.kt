@@ -1,5 +1,9 @@
 package us.qif.contentai.tebar.state
 
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import us.qif.contentai.tebar.data.createBody
+import us.qif.contentai.tebar.data.ApiException
 import kotlin.time.Clock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,7 +30,17 @@ import us.qif.contentai.tebar.model.TargetDraft
 import us.qif.contentai.tebar.model.needsTiktokPrivacy
 import us.qif.contentai.tebar.model.problems
 
-data class TiktokSettings(val privacyOptions: List<String>, val publicOnly: Boolean)
+/** What the creator's own TikTok settings allow, to be shown before posting. */
+data class TiktokSettings(
+    val privacyOptions: List<String>,
+    val publicOnly: Boolean,
+    val commentOff: Boolean = false,
+    val duetOff: Boolean = false,
+    val stitchOff: Boolean = false,
+    val maxVideoSeconds: Int? = null,
+    val canPost: Boolean = true,
+    val reason: String? = null,
+)
 
 data class ComposeUiState(
     val loaded: Boolean = false,
@@ -38,6 +52,8 @@ data class ComposeUiState(
     val quotas: Map<String, Quota> = emptyMap(),
     /** TikTok tracks found per account. */
     val music: Map<String, List<MusicTrack>> = emptyMap(),
+    /** The account Tebar blamed for the last failed send. */
+    val failedAccountId: String? = null,
 )
 
 /** The one unsent post. Every edit is saved so it survives the app being closed. */
@@ -65,7 +81,7 @@ class ComposeStateHolder(
 
     fun edit(change: (ComposeDraft) -> ComposeDraft) {
         if (sending) return
-        mutableState.update { it.copy(draft = change(it.draft), problems = emptyList()) }
+        mutableState.update { it.copy(draft = change(it.draft), problems = emptyList(), failedAccountId = null) }
         persist()
     }
 
@@ -92,6 +108,10 @@ class ComposeStateHolder(
         }
     }
 
+    fun editRemove(accountId: String) = edit { draft ->
+        draft.copy(targets = draft.targets.filterNot { it.accountId == accountId })
+    }
+
     fun editTarget(accountId: String, change: (TargetDraft) -> TargetDraft) = edit { draft ->
         draft.copy(targets = draft.targets.map { if (it.accountId == accountId) change(it) else it })
     }
@@ -109,6 +129,9 @@ class ComposeStateHolder(
         }
     }
 
+    /** The picker could not read [count] of the chosen files. */
+    fun reportSkipped(count: Int) = runner.notify(MessageKey.FilesSkipped, count.toString())
+
     fun addFromLibrary(item: MediaItem) {
         addUploaded(item.id, item.name, item.mimeType)
         runner.notify(MessageKey.AddedToPost)
@@ -117,13 +140,26 @@ class ComposeStateHolder(
     /** Replaces the unsent post with one written from an idea. */
     fun startFromIdea(idea: Idea) {
         if (sending) return
+        val replaced = state.value.draft.media
         edit { ComposeDraft(content = idea.text, ideaId = idea.id) }
+        deleteCopies(replaced)
         idea.media.filterNot { it.removed }.forEachIndexed { index, media ->
             addUploaded(media.id, "idea-${index + 1}", if (media.isVideo) "video/mp4" else "image/jpeg")
         }
     }
 
-    fun removeMedia(path: String) = edit { draft -> draft.copy(media = draft.media.filterNot { it.path == path }) }
+    fun removeMedia(path: String) {
+        if (sending) return
+        val removed = state.value.draft.media.filter { it.path == path }
+        edit { draft -> draft.copy(media = draft.media.filterNot { it.path == path }) }
+        deleteCopies(removed)
+    }
+
+    private fun deleteCopies(media: List<DraftMedia>) {
+        scope.launch {
+            media.filterNot { it.path.startsWith("library:") }.forEach { repository.deletePicked(it.path) }
+        }
+    }
 
     fun loadPlatformOptions(target: TargetDraft) {
         val id = target.accountId
@@ -168,10 +204,28 @@ class ComposeStateHolder(
     fun send(onSent: () -> Unit) {
         val draft = state.value.draft
         val problems = draft.problems(Clock.System.now()).toMutableList()
-        if (draft.targets.any { it.platform == "tiktok" && it.tiktokPrivacy.isBlank() && it.extras["post_mode"] != "draft" && draft.needsTiktokPrivacy(state.value.tiktok[it.accountId]?.publicOnly == true) }) {
-            problems += DraftProblem.TiktokPrivacy
+        // The same request again after no answer: Tebar returns the post it already made,
+        // even if its time has passed meanwhile. A new time would make a second post.
+        if (draft.isRepeat()) problems -= DraftProblem.PastTime
+        draft.targets.filter { it.platform == "tiktok" }.forEach { target ->
+            val settings = state.value.tiktok[target.accountId]
+            // An account that offers no choice must not be blocked for not choosing.
+            if (target.tiktokPrivacy.isBlank() && target.extras["post_mode"] != "draft" &&
+                settings?.privacyOptions?.isEmpty() != true && draft.needsTiktokPrivacy(settings?.publicOnly == true)
+            ) {
+                problems += DraftProblem.TiktokPrivacy
+            }
+            if (settings != null) {
+                if (!settings.canPost) problems += DraftProblem.TiktokBlocked
+                fun on(key: String) = target.extras[key] == "true"
+                if (settings.commentOff && on("allow_comment") || settings.duetOff && on("allow_duet") ||
+                    settings.stitchOff && on("allow_stitch")
+                ) {
+                    problems += DraftProblem.TiktokInteraction
+                }
+            }
         }
-        mutableState.update { it.copy(problems = problems) }
+        mutableState.update { it.copy(problems = problems.distinct(), failedAccountId = null) }
         if (problems.isNotEmpty()) return
         runner.run("send", MessageKey.PostSent) {
             saving?.join()
@@ -180,6 +234,7 @@ class ComposeStateHolder(
             } catch (error: Exception) {
                 // Keep the uploaded media ids and idempotency key for the next try.
                 repository.loadDraft()?.let { saved -> mutableState.update { it.copy(draft = saved) } }
+                mutableState.update { it.copy(failedAccountId = (error as? ApiException)?.accountId) }
                 throw error
             }
             mutableState.update { ComposeUiState(loaded = true) }
@@ -188,12 +243,22 @@ class ComposeStateHolder(
     }
 }
 
+private fun ComposeDraft.isRepeat() = idempotencyKey != null && media.all { it.mediaId != null } &&
+    runCatching { createBody(this).toString() }.getOrNull() == idempotencyBody
+
 internal fun parseTiktok(info: JsonObject): TiktokSettings {
     val root = info["data"] as? JsonObject ?: info
+    fun flag(key: String) = (root[key] as? JsonPrimitive)?.booleanOrNull == true
     return TiktokSettings(
         privacyOptions = (root["privacy_level_options"] as? JsonArray)
             ?.mapNotNull { (it as? JsonPrimitive)?.content }
             .orEmpty(),
-        publicOnly = (root["video_public_only"] as? JsonPrimitive)?.booleanOrNull == true,
+        publicOnly = flag("video_public_only"),
+        commentOff = flag("comment_disabled"),
+        duetOff = flag("duet_disabled"),
+        stitchOff = flag("stitch_disabled"),
+        maxVideoSeconds = (root["max_video_post_duration_sec"] as? JsonPrimitive)?.intOrNull,
+        canPost = (root["can_post"] as? JsonPrimitive)?.booleanOrNull != false,
+        reason = (root["reason"] as? JsonPrimitive)?.contentOrNull,
     )
 }

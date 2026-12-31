@@ -37,9 +37,12 @@ class ContentStateHolder(
     val comments: StateFlow<List<Comment>?> = repository.comments.asState<List<Comment>?>(scope, null)
     /** Creating and changing. */
     val canWrite: StateFlow<Boolean> =
-        combine(repository.canWrite, runner.suspended) { write, suspended -> write && !suspended }.asState(scope, false)
+        combine(repository.canWrite, runner.suspended, runner.readOnly) { write, suspended, readOnly ->
+            write && !suspended && !readOnly
+        }.asState(scope, false)
     /** Deleting and canceling, which a suspended user may still do. */
-    val canDelete: StateFlow<Boolean> = repository.canWrite.asState(scope, false)
+    val canDelete: StateFlow<Boolean> =
+        combine(repository.canWrite, runner.readOnly) { write, readOnly -> write && !readOnly }.asState(scope, false)
     val userLabel: StateFlow<String> = repository.userLabel.asState(scope, "")
     val scheduledCount: StateFlow<Int?> = repository.scheduledCount.asState<Int?>(scope, null)
     val openCommentCount: StateFlow<Int?> = repository.openCommentCount.asState<Int?>(scope, null)
@@ -62,6 +65,7 @@ class ContentStateHolder(
     private fun age(force: Boolean, minutes: Int): Duration = if (force) Duration.ZERO else minutes.minutes
 
     fun refreshHome(force: Boolean = false) = runner.run("home", notify = force) {
+        repository.purgeExpired()
         repository.refreshAccounts(force, age(force, 2))
         repository.refreshCounts(force, age(force, 2))
         repository.refreshRecent(force, age(force, 5))

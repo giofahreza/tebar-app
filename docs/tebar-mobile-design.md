@@ -129,19 +129,19 @@ Connect (first run)
 └───┬────┴────┬─────┴───┬────┴────┬─────┴──────────┘
     │         │         │         └─ Comment detail + reply
     └─────────┴─────────┴─ Post detail ─ Compose (edit)
-                        └─ Compose (new, "+" in top bar)
+                        └─ Compose (new, "+" or "New Post")
 ```
 
-| Page | Content | Top bar actions | Later phases add here |
-|---|---|---|---|
-| Connect | API key field, styled like `ConnectionScreen` | none | OAuth sign-in |
-| Home | Status chart, count cards, accounts to reconnect, recent posts | Refresh | Statistics |
-| Calendar | See 3.5 | Refresh, new post | |
-| Posts | Filters: Scheduled, Drafts, Published, Failed; account picker | New post | Ideas, media library |
-| Comments | Filters: Needs reply, Done; account picker | Load latest | DMs, as a "Messages" switch |
-| Settings | Connected accounts, last sync, clear cache | none | Saved replies, automations, short links |
+| Page | Content | Top bar actions |
+|---|---|---|
+| Connect | API key field, or "Sign in with Tebar" | none |
+| Home | Status chart, count cards, accounts to reconnect, recent posts | Notifications; the photo opens Statistics, Ideas and Media |
+| Calendar | See 3.5 | Search, new post |
+| Posts | Filters: All, Scheduled, Drafts, Published, Failed; account picker | Search, new post |
+| Comments | Comments or Messages; Needs reply or Done; account picker | Search, tune menu |
+| Settings | Account, access level, last update, connected accounts, saved replies, automations, short links, notifications, clear cache | Sign out, with a two-step confirmation |
 
-Every top bar also keeps the sign-out action with its two-step confirmation, as in `content-ai`. "Failed" includes partly failed posts.
+Lists refresh by pulling down. "Failed" includes partly failed posts.
 
 ### 3.5 Calendar
 
@@ -156,7 +156,7 @@ What changes, because the data is different:
 | `content-ai` | This app |
 |---|---|
 | Two event kinds: post and recurring schedule | Two event kinds: **published** and **scheduled** post |
-| Legend: posts (tertiary), schedules (primary) | Legend: published (tertiary), scheduled (primary); failed uses the error color |
+| Legend: posts (tertiary), schedules (primary) | Legend: published (tertiary), scheduled (primary); failed uses the error color (section 15 changes the colours) |
 | Tap a schedule to open its editor | Tap any event to open Post detail |
 | Data from its own API | Data from the local database; History pages `GET /v1/posts?exclude_status=scheduled` |
 
@@ -236,7 +236,7 @@ Removing stale rows:
 - **Accounts:** when an account disappears from the list, delete its posts' targets and its comments.
 - A failed or partial refresh **never deletes anything**.
 
-Old comments and published posts outside the visited ranges can be out of date. Show "Last updated" on each screen.
+Old comments and published posts outside the visited ranges can be out of date. Each listing also rechecks a few cached posts that it should have held but did not. The main pages show "Last updated" beside a failed refresh, and Settings always shows it.
 
 ### 5.4 Retention
 
@@ -312,7 +312,7 @@ sequenceDiagram
 
 - The key is created once per send attempt and stored, so a retry after the app is killed cannot create a second post.
 - If the user edits the post after a failed attempt, create a new key. The same key with a different body returns `409 idempotency_conflict`.
-- Send `scheduled_at` with the phone's time zone offset. Responses are in UTC.
+- Pick times in the phone's time zone; they are sent and received as UTC.
 
 ### 6.4 Media upload
 
@@ -387,10 +387,10 @@ Base URL `https://api.tebar.app`. Header on every call: `Authorization: Bearer <
 
 | Area | Paths |
 |---|---|
-| Media library | `/v1/media`, `/v1/media/{id}`, `/v1/media/usage` |
+| Media library | `/v1/media`, `/v1/media/{id}` (delete), `/v1/media/usage`, `/v1/media/from-url` |
 | Ideas | `/v1/ideas/board`, `/v1/ideas`, `/v1/idea-columns` |
 | DMs | `/v1/inbox/conversations`, `/v1/inbox/conversations/{id}/messages`, `/v1/inbox/saved-replies` |
-| Statistics | `/v1/insights/summary`, `/v1/accounts/{id}/insights`, `/v1/accounts/{id}/post-insights` |
+| Statistics | `/v1/insights/summary`, `/v1/accounts/{id}/post-insights`, `/v1/accounts/{id}/posts` |
 | Automations, links | `/v1/automations`, `/v1/links` |
 
 ## 8. Errors and limits
@@ -425,7 +425,7 @@ The rate limit is 60 requests a minute plus 5 per active social account, shared 
 | What should the app do that the dashboard does not? | Product decision |
 | Do real responses match the spec? | Call the read endpoints with a trial key before writing models |
 | Does OAuth accept an app redirect link? | **Yes.** The real service registered a client with `us.qif.contentai.tebar://oauth` and forwarded the authorize request to its consent page. |
-| Are `from`/`to` matched on `scheduled_at`, else `created_at`? | Test with a draft and a scheduled post |
+| Are `from`/`to` matched on `scheduled_at`, else `created_at`? | **Answered by the spec:** `scheduled_at`, else `queued_at`, else `created_at` |
 | Can text replies be duplicated on resend? | Ask Tebar support, or test on your own post |
 | The API may change | Ignore unknown JSON fields and unknown status values |
 
@@ -454,7 +454,7 @@ The rate limit is 60 requests a minute plus 5 per active social account, shared 
 | Plan | Built | Why |
 |---|---|---|
 | Posting quota in Compose | Shown when the platform reports one | The spec does not define the response. Both shapes the app reads (`used`/`limit`, and Meta's `quota_usage`/`quota_total`) are assumptions; LinkedIn and TikTok answer `422 not_supported`. |
-| Pull to refresh | Refresh button in the top bar | Matches `content-ai`. |
+| Pull to refresh | Pull to refresh on the main lists | See section 15. |
 | iOS stays possible | No iOS target declared | It cannot be built on this Linux machine. |
 | Same as `content-ai`: Android 8 and up | Android 9 and up | Photo conversion uses `ImageDecoder`. |
 | `content-ai` shows times in Asia/Jakarta | The phone's time zone | Users may be anywhere. |
@@ -480,7 +480,7 @@ All four phases share the rules of version 1: screens read the cache, writes go 
 | 3 | DMs behind a "Messages" switch on Comments (read, reply, open or done); saved replies, also pickable while replying |
 | 4 | Statistics; automations (list, on/off, create, edit, delete, recent runs); short links with clicks; optional posting settings per platform under "More options" |
 
-New pages open from: Ideas and Media from the Posts top bar; Statistics from the Home top bar; Saved replies, Automations and Short links from Settings.
+New pages open from: Statistics, Ideas and Media from the photo on Home (section 15); Saved replies, Automations and Short links from Settings.
 
 ### Limits
 
@@ -499,7 +499,7 @@ New pages open from: Ideas and Media from the Posts top bar; Statistics from the
 
 | Check | Result |
 |---|---|
-| Unit tests | 41 pass |
+| Unit tests | All pass |
 | Android emulator (API 30), against a local fake server | Sign-in with key and browser, token renewal, sign-out, upgrade from version 1 with an unsent post, comments and a photo reply, DMs, saved replies, statistics, automations, short links, ideas, media, composing and scheduling, editing and canceling, the calendar views and swiping, offline, suspended account, and both notifications |
 | Sign out leaves no data | Passed: no cached text in the database files afterwards |
 | Real service | See section 13. No DM, automation, comment reply or publish was tried there. |
@@ -531,3 +531,20 @@ The composer can attach a file by web address (`POST /v1/media/from-url`), for e
 - The user accepted that items only they can test stay untested for now: publishing, replying, DMs and running an automation on the real service, real sign-in on a phone, a real Google Drive file, and the comparison with Content AI.
 - Fixed: comment reply automations now send `timing` (30 s to 2 min); the real service refuses them without it.
 
+## 18. Behaviour added after checking this document against the app
+
+| Area | Behaviour |
+|---|---|
+| History (calendar) | Every post that is no longer waiting to be sent, including today's. |
+| Deleted on the web | A listing rechecks up to 10 cached posts it should have held; the ones Tebar no longer knows are removed. |
+| 30-day limit for YouTube data | Applied at sign-in, at app start and each time Home refreshes. |
+| Removed account | Its automation runs are removed too. An unsent post shows it as "Removed account", tap to take it out. |
+| TikTok | Shows what is turned off in the creator's settings and the longest video. Posting is blocked when TikTok says the account cannot post. |
+| Errors | An error that names an account is shown under that account. A key that may only read switches the app to read only. |
+| Photos and files | A photo over 8 MB and a file that cannot be read are reported. Local copies are deleted once no longer needed. |
+| Repeating a send | A send that got no answer can be repeated after its scheduled time has passed, without making a second post. |
+| Failed posts | The edit button reads "Save and send again", because saving sends the post again. |
+| Messages | Pull to refresh. |
+| Settings | Shows the access level and the last update time. |
+
+An unsent direct message is kept when the cache is cleared, like an unsent post.
