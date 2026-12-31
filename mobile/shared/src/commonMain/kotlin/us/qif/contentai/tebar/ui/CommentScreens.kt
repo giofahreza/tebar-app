@@ -6,8 +6,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -127,14 +125,14 @@ internal fun CommentsScreen(
                 if (comments != null && visible.isEmpty() && key !in busy) {
                     item {
                         BigEmptyState(
-                            Icons.Outlined.ChatBubbleOutline,
+                            LineIcons.Comment,
                             stringResource(if (done) Res.string.comments_empty_done else Res.string.caught_up),
                             if (done) null else stringResource(Res.string.caught_up_body),
                             modifier = Modifier.fillParentMaxHeight(0.93f),
                         ) {
                             if (!done) {
                                 IconButton(onClick = { reload() }, modifier = Modifier.padding(top = 2.dp).size(40.dp)) {
-                                    Icon(Icons.Outlined.Refresh, contentDescription = stringResource(Res.string.refresh))
+                                    Icon(LineIcons.Refresh, contentDescription = stringResource(Res.string.refresh))
                                 }
                                 TextButton(onClick = { done = true }) {
                                     Text(stringResource(Res.string.view_post_comments), color = MaterialTheme.colorScheme.secondary)

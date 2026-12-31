@@ -1,5 +1,6 @@
 package us.qif.contentai.tebar.ui
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.HorizontalDivider
@@ -295,6 +296,13 @@ private fun CalendarEventKind.color() = when (this) {
     CalendarEventKind.Failed -> MaterialTheme.colorScheme.error
 }
 
+/** The month grid's dots are muted; on today's violet cell they are pale violet. */
+private fun CalendarEventKind.dotColor(onToday: Boolean) = when {
+    onToday -> Color(0xFFB9A6FF)
+    this == CalendarEventKind.Failed -> Color(0xFFA8938A)
+    else -> Color(0xFF7D8794)
+}
+
 @Composable
 private fun CalendarEventKind.label() = stringResource(
     when (this) {
@@ -369,7 +377,7 @@ private fun CalendarViewPicker(
     val other = viewMode != CalendarViewMode.Month && viewMode != CalendarViewMode.Week
     Box {
         Pill(
-            calendarViewLabel(if (other) viewMode else CalendarViewMode.Schedule),
+            if (other) calendarViewLabel(viewMode) else stringResource(Res.string.filter_scheduled),
             selected = other,
         ) { expanded = true }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -520,7 +528,7 @@ private fun CalendarMonthGrid(
                                     dateEvents.take(3).forEach { event ->
                                         Box(
                                             Modifier.size(6.dp).background(
-                                                event.kind.color(),
+                                                event.kind.dotColor(onToday = date == today),
                                                 CircleShape,
                                             ),
                                         )

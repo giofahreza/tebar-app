@@ -521,5 +521,5 @@ The five main pages follow a mockup supplied on 31 December 2026, which replaces
 - "Connect Account" opens the Tebar dashboard, because the API cannot connect an account for the signed-in user.
 - "Last updated" now appears on the main pages only next to a failed refresh.
 
-Where the app differs from the mockup on purpose: the mockup's misspelled words are spelled correctly, calendar dots use the legend's colours, and the status and gesture bars are Android's own.
+Icons are drawn to match in `ui/LineIcons.kt`. Month-grid dots are muted as in the mockup, so they no longer take the legend's colours; tapping a day shows each post's state. Where the app differs from the mockup on purpose: the mockup's misspelled words are spelled correctly, and the status and gesture bars are Android's own. Fonts and fine detail are not pixel-identical.
 
