@@ -1,5 +1,6 @@
 package us.qif.contentai.tebar.ui
 
+import kotlin.test.assertFalse
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -42,5 +43,13 @@ class CalendarProjectionTest {
 
         assertEquals(listOf("late", "bad"), events.map { it.postId })
         assertEquals(listOf(CalendarEventKind.Scheduled, CalendarEventKind.Failed), events.map { it.kind })
+    }
+
+    @Test
+    fun aMonthShowsTheDaysOfTheMonthsBesideIt() {
+        val shown = calendarShownRange(LocalDate(2027, 1, 1), CalendarViewMode.Month)
+        assertTrue(shown.contains(LocalDate(2026, 12, 30)))
+        assertTrue(shown.contains(LocalDate(2027, 2, 6)))
+        assertFalse(shown.contains(LocalDate(2027, 2, 7)))
     }
 }

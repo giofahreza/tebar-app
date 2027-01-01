@@ -139,7 +139,7 @@ internal fun CalendarScreen(
     val key = fetch?.let { "calendar:${it.first}:${it.second}" } ?: "history"
     val updatedAt by remember(fetch) { content.lastSync("range:${fetch?.first}:${fetch?.second}") }.collectAsState(null)
 
-    val range = remember(anchorDate, viewMode) { calendarDateRange(anchorDate, viewMode) }
+    val range = remember(anchorDate, viewMode) { calendarShownRange(anchorDate, viewMode) }
     val events = remember(posts, range, view.accountId, zone, search) {
         val found = posts.orEmpty().filter { search.isNullOrBlank() || it.content.contains(search.trim(), ignoreCase = true) }
         projectCalendarEvents(found, range, view.accountId, zone)

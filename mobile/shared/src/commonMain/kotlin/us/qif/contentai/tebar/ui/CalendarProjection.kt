@@ -66,14 +66,18 @@ internal fun calendarDateRange(anchor: LocalDate, mode: CalendarViewMode): Calen
     CalendarViewMode.History -> CalendarDateRange(LocalDate(1, 1, 1), LocalDate(9999, 12, 31))
 }
 
-/** What to fetch for a view: the month grid shows six weeks, which fits the API's 45 day limit. */
-internal fun calendarFetchRange(anchor: LocalDate, mode: CalendarViewMode, zone: TimeZone): Pair<Instant, Instant> {
-    val range = if (mode == CalendarViewMode.Month) {
+/** The days on screen. A month shows six weeks, with days of the months next to it. */
+internal fun calendarShownRange(anchor: LocalDate, mode: CalendarViewMode): CalendarDateRange =
+    if (mode == CalendarViewMode.Month) {
         val grid = calendarMonthGrid(anchor)
         CalendarDateRange(grid.first().first(), grid.last().last().plus(DatePeriod(days = 1)))
     } else {
         calendarDateRange(anchor, mode)
     }
+
+/** What to fetch for a view: six weeks fit the API's 45 day limit. */
+internal fun calendarFetchRange(anchor: LocalDate, mode: CalendarViewMode, zone: TimeZone): Pair<Instant, Instant> {
+    val range = calendarShownRange(anchor, mode)
     return range.start.atStartOfDayIn(zone) to range.endExclusive.atStartOfDayIn(zone)
 }
 
